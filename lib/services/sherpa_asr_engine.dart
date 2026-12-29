@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import 'package:summsumm/models/transcription_config.dart';
+import 'package:summsumm/services/audio_chunker.dart';
 import 'package:summsumm/services/ffmpeg_service.dart';
 
 Future<String> _convertToWav(String inputPath) async {
@@ -104,14 +105,7 @@ class SherpaAsrEngine {
         samples = wave.samples;
       }
 
-      final stream = _recognizer!.createStream();
-      stream.acceptWaveform(samples: samples, sampleRate: 16000);
-      _recognizer!.decode(stream);
-      final result = _recognizer!.getResult(stream);
-      final text = result.text;
-      stream.free();
-
-      return text;
+      return _decodeSamples(_recognizer!, samples);
     } finally {
       if (needsCleanup) {
         try {
@@ -182,17 +176,23 @@ String _transcribeWavInWorker(_TranscriptionJob job) {
         ? wave.samples
         : _resampleSamplesTo16k(wave.samples, wave.sampleRate);
 
+    return _decodeSamples(recognizer, samples);
+  } finally {
+    recognizer.free();
+  }
+}
+
+String _decodeSamples(sherpa.OfflineRecognizer recognizer, Float32List samples) {
+  return transcribeInChunks(samples, (chunk) {
     final stream = recognizer.createStream();
     try {
-      stream.acceptWaveform(samples: samples, sampleRate: 16000);
+      stream.acceptWaveform(samples: chunk, sampleRate: 16000);
       recognizer.decode(stream);
       return recognizer.getResult(stream).text;
     } finally {
       stream.free();
     }
-  } finally {
-    recognizer.free();
-  }
+  });
 }
 
 Float32List _resampleSamplesTo16k(Float32List samples, int sourceRate) {
