@@ -48,7 +48,7 @@ dependencies:
   flutter_gemma: ^0.14.0
   package_info_plus: ^8.3.1
   url_launcher: ^6.3.2
-  syncfusion_flutter_pdfviewer: 33.1.49
+  pdfrx: ^2.4.7
 
 dev_dependencies:
   flutter_test:

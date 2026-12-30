@@ -2,19 +2,12 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-// ignore: implementation_imports
-import 'package:mobile_rag_engine/src/rust/api/document_parser.dart'
-    as doc_parser;
 
 import '../models/library_rag.dart';
 import '../models/meeting.dart';
+import 'document_text_extractor.dart';
 import 'library_rag_metadata_store.dart';
 import 'library_rag_service.dart';
-
-typedef DocumentTextExtractor = Future<String> Function(String path);
-
-Future<String> _defaultDocumentTextExtractor(String path) =>
-    doc_parser.extractTextFromFile(filePath: path);
 
 String libraryContentHash(String text) =>
     sha256.convert(utf8.encode(text)).toString();
@@ -31,7 +24,7 @@ class LibraryRagRepository {
   })  : _ragService = ragService,
         _metadataStore = metadataStore,
         _documentTextExtractor =
-            documentTextExtractor ?? _defaultDocumentTextExtractor;
+            documentTextExtractor ?? extractDocumentText;
 
   Future<LibraryIndexEstimate> estimate(List<Meeting> meetings) async {
     final library = await _readLibrary(meetings);

@@ -11,7 +11,7 @@ import 'package:summsumm/models/meeting.dart';
 import 'package:summsumm/models/summary_style.dart';
 import 'package:summsumm/models/app_settings.dart';
 import 'package:summsumm/models/transcription_config.dart';
-import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:summsumm/theme/reduced_motion.dart';
 import 'package:summsumm/providers/meeting_chat_provider.dart';
 import 'package:summsumm/providers/meeting_library_provider.dart';
@@ -1110,7 +1110,16 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
       );
     }
 
-    return SfPdfViewer.file(File(path));
+    // Parses and renders in a background isolate, so large files don't block
+    // the UI.
+    return PdfViewer.file(
+      path,
+      params: PdfViewerParams(
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+        loadingBannerBuilder: (_, _, _) =>
+            const Center(child: CircularProgressIndicator()),
+      ),
+    );
   }
 
   Widget _buildExtractedDocumentTextPane(

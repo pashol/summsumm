@@ -6,6 +6,7 @@ import 'package:summsumm/models/meeting.dart';
 import 'package:summsumm/providers/meeting_library_provider.dart';
 import 'package:summsumm/providers/library_rag_provider.dart';
 import 'package:summsumm/providers/settings_provider.dart';
+import 'package:summsumm/services/document_text_extractor.dart';
 import 'package:summsumm/services/library_rag_metadata_store.dart';
 import 'package:summsumm/services/library_rag_repository.dart';
 import 'package:summsumm/services/library_rag_service.dart';

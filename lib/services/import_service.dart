@@ -7,10 +7,10 @@ import 'package:mobile_rag_engine/mobile_rag_engine.dart' as rag;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:summsumm/models/meeting.dart';
+import 'package:summsumm/services/document_text_extractor.dart';
 import 'package:summsumm/services/meeting_repository.dart';
 import 'package:uuid/uuid.dart';
 
-typedef DocumentTextExtractor = Future<String> Function(String path);
 typedef ImportedDocumentUpdated = FutureOr<void> Function(Meeting meeting);
 
 String _normalizeDocumentText(String text) {
@@ -35,7 +35,7 @@ Future<String> _extractDocumentText(String path) async {
       deferIndexWarmup: true,
     );
   }
-  return rag.extractTextFromFile(filePath: path);
+  return extractDocumentText(path);
 }
 
 class ImportService {
