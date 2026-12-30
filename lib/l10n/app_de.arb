@@ -444,7 +444,7 @@
   "@localAiTitle": {
     "description": "Settings row title for local AI generation"
   },
-  "localAiSubtitleEnabled": "Lokales Gemma 3 1B Modell",
+  "localAiSubtitleEnabled": "Lokales Modell Gemma 4 E2B",
   "@localAiSubtitleEnabled": {
     "description": "Subtitle when local AI is enabled"
   },

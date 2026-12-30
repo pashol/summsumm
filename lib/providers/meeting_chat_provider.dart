@@ -13,6 +13,7 @@ import '../providers/meeting_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/ai_service.dart';
 import '../services/library_rag_repository.dart';
+import '../services/local_llm_service.dart';
 
 class MeetingChatState {
   final List<ChatMessage> messages;
@@ -54,10 +55,10 @@ class MeetingChatNotifier extends StateNotifier<MeetingChatState> {
 
   String _fullTranscriptPrompt(String transcript, String? summary, {bool isLocal = false, bool isDocument = false}) {
     final effectiveTranscript = isLocal
-        ? _truncateForLocalModel(transcript, maxChars: 2000)
+        ? _truncateForLocalModel(transcript, maxChars: 6000)
         : transcript;
     final effectiveSummary = summary != null && isLocal
-        ? _truncateForLocalModel(summary, maxChars: 500)
+        ? _truncateForLocalModel(summary, maxChars: 1500)
         : summary;
     return 'You are a helpful assistant. ${isDocument ? 'The user opened a document' : 'The user recorded a meeting'}.\n'
         '${isDocument ? 'Document' : 'Transcript'}:\n$effectiveTranscript\n'
@@ -99,17 +100,16 @@ class MeetingChatNotifier extends StateNotifier<MeetingChatState> {
           final searchResult = await ragService.search(
             question,
             sourceIds: [indexedSource.ragSourceId],
-            // Must fit the 2048-token window of the local model.
-            tokenBudget: settings.localAiEnabled ? 800 : 3000,
+            tokenBudget: settings.localAiEnabled ? localContextTokenBudget : 3000,
           );
           if (searchResult.contextText.trim().isNotEmpty) {
             final summaryText = summary != null && settings.localAiEnabled
-                ? _truncateForLocalModel(summary, maxChars: 500)
+                ? _truncateForLocalModel(summary, maxChars: 1500)
                 : summary;
             systemPrompt =
                 'You are a helpful assistant. ${isDocument ? 'The user opened a document' : 'The user recorded a meeting'}. '
                 'Here is the most relevant context from the ${isDocument ? 'document' : 'meeting'}:\n'
-                '${searchResult.contextText}\n'
+                '${searchResult.chunks.isEmpty ? searchResult.contextText : searchResult.chunks.map((chunk) => chunk.content.trim()).join('\n...\n')}\n'
                 '${summaryText != null ? '\nSummary:\n$summaryText\n' : ''}'
                 '\nAnswer questions about this ${isDocument ? 'document' : 'meeting'} concisely using the provided context.';
           } else {
@@ -146,8 +146,8 @@ class MeetingChatNotifier extends StateNotifier<MeetingChatState> {
 
         stream = localLlm.streamChat(
           systemPrompt: systemPrompt,
-          // Earlier turns plus the current question; more would overflow the
-          // 2048-token window.
+          // Earlier turns plus the current question; more could overflow the
+          // context window.
           messages: history.length <= _maxLocalHistoryMessages + 1
               ? history
               : history.sublist(history.length - _maxLocalHistoryMessages - 1),

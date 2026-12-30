@@ -104,7 +104,7 @@ void main() {
     );
     await _flushAsyncEvents();
 
-    expect(client.tokenBudgets, [800]);
+    expect(client.tokenBudgets, [localContextTokenBudget]);
     expect(
       llm.streamChatCalls.single['systemPrompt'],
       contains('best passage'),

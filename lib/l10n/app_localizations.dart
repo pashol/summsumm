@@ -1547,7 +1547,7 @@ abstract class AppLocalizations {
   /// Subtitle when local AI is enabled
   ///
   /// In en, this message translates to:
-  /// **'Using local Gemma 3 1B model'**
+  /// **'Using local Gemma 4 E2B model'**
   String get localAiSubtitleEnabled;
 
   /// Subtitle when local AI is disabled

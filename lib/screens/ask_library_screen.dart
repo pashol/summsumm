@@ -410,12 +410,19 @@ class _ChatView extends StatelessWidget {
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
-                            children: message.citations.map((citation) {
-                              return ActionChip(
-                                label: Text(citation.title),
-                                onPressed: () => onCitationTap(citation),
-                              );
-                            }).toList(),
+                            children: [
+                              for (final (index, citation)
+                                  in message.citations.indexed)
+                                ActionChip(
+                                  // The number the answer refers to.
+                                  avatar: message.content
+                                          .contains('[${index + 1}]')
+                                      ? Text('${index + 1}')
+                                      : null,
+                                  label: Text(citation.title),
+                                  onPressed: () => onCitationTap(citation),
+                                ),
+                            ],
                           ),
                         ],
                       ],

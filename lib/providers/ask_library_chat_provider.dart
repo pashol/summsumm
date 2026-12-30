@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,7 +9,8 @@ import '../providers/library_rag_provider.dart';
 import '../providers/models_provider.dart';
 import '../providers/settings_provider.dart';
 import '../services/ai_service.dart';
-import '../services/library_rag_service.dart';
+import '../services/library_answer_sources.dart';
+import '../services/local_llm_service.dart';
 import '../providers/local_llm_provider.dart';
 import 'ask_library_chat_history_provider.dart';
 import 'ask_library_session_provider.dart';
@@ -107,11 +107,9 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
       final previousMessages = _previousMessagesExcludingPendingTurn();
       final settings = _ref.read(settingsProvider);
       final useLocal = settings.localAiEnabled;
-      // Local models have tiny context windows (Gemma 3 1B = 2048 tokens total).
-      // Use a much smaller token budget so the retrieved context actually fits.
       final search = await repository.search(
         _buildRetrievalQuery(previousMessages, trimmed),
-        tokenBudget: useLocal ? 800 : 3000,
+        tokenBudget: useLocal ? localContextTokenBudget : 3000,
       );
       if (!_isCurrent(conversation)) return;
       if (search.contextText.trim().isEmpty) {
@@ -126,7 +124,8 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
         return;
       }
 
-      final citations = await _citationsForSearch(search);
+      final sources = contextSources(search);
+      final context = buildLibraryContext(search, sources);
 
       late final Stream<String> stream;
 
@@ -147,12 +146,11 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
         await localLlm.ensureModelLoaded();
         if (!_isCurrent(conversation)) return;
 
-        // Small models (Gemma 3 1B) struggle with XML-wrapped context.
-        // Strip XML tags and use a simple plain-text format.
-        final plainContext = _stripXmlTags(search.contextText);
         final systemPrompt =
-            'Use ONLY the context below to answer. If the answer is not in the context, say "I could not find enough information."\n\n'
-            'Context:\n$plainContext';
+            'Use ONLY the context below to answer. If the answer is not in the context, say that you could not find enough information. '
+            'Answer concisely, in the language of the question. '
+            '$citeSourcesInstruction\n\n'
+            'Context:\n$context';
 
         final localMessages = <Map<String, dynamic>>[
           ..._buildPromptHistory(previousMessages),
@@ -184,11 +182,11 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
           {
             'role': 'system',
             'content':
-                'You answer questions using only the provided library context. If the context does not support an answer, say you could not find enough information. Keep answers concise and cite source labels when useful.',
+                'You answer questions using only the provided library context. If the context does not support an answer, say you could not find enough information. Keep answers concise and in the language of the question. $citeSourcesInstruction',
           },
           {
             'role': 'system',
-            'content': 'Library context for this turn:\n${search.contextText}',
+            'content': 'Library context for this turn:\n$context',
           },
           ..._buildPromptHistory(previousMessages),
           {
@@ -214,7 +212,6 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
           updated[updated.length - 1] = AskLibraryMessage(
             role: 'assistant',
             content: accumulated,
-            citations: citations,
           );
           state = state.copyWith(messages: updated);
         },
@@ -223,6 +220,15 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
         },
         onDone: () async {
           if (!_isCurrent(conversation)) return;
+          final answer = resolveAnswerSources(accumulated, sources);
+          state = state.copyWith(
+            messages: List<AskLibraryMessage>.from(state.messages)
+              ..last = AskLibraryMessage(
+                role: 'assistant',
+                content: answer.content,
+                citations: answer.citations,
+              ),
+          );
           await _persistSession();
           if (!_isCurrent(conversation)) return;
           state = state.copyWith(isStreaming: false);
@@ -233,34 +239,6 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
       if (!_isCurrent(conversation)) return;
       _handleError(e);
     }
-  }
-
-  Future<List<LibraryCitation>> _citationsForSearch(
-    LibraryRagSearchResult search,
-  ) async {
-    final seen = <String>{};
-    final citations = <LibraryCitation>[];
-    for (final chunk in search.chunks) {
-      final metadataJson = chunk.metadata;
-      if (metadataJson == null || metadataJson.isEmpty) continue;
-      final decoded = jsonDecode(metadataJson) as Map<String, dynamic>;
-      final id = decoded['libraryItemId'] as String?;
-      if (id == null || !seen.add(id)) continue;
-      citations.add(
-        LibraryCitation(
-          libraryItemId: id,
-          title: decoded['title'] as String? ?? 'Untitled',
-          sourceKind: LibrarySourceKind.values.byName(
-            decoded['sourceKind'] as String,
-          ),
-          contentType: LibraryContentType.values.byName(
-            decoded['contentType'] as String,
-          ),
-          excerpt: chunk.content,
-        ),
-      );
-    }
-    return citations;
   }
 
   void _handleError(Object e) {
@@ -320,7 +298,7 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
         .map(
           (message) => {
             'role': message.role,
-            'content': message.content,
+            'content': withoutSourceMarkers(message.content),
           },
         )
         .toList();
@@ -341,14 +319,6 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
             ? message.content
             : message.content.substring(0, _maxRetrievalHistoryChars),
     ].join('\n');
-  }
-
-  /// Strip XML tags from context text for small local models (Gemma 3 1B).
-  /// XML wrappers like `<document>`, `<metadata>`, `<content>` add token
-  /// overhead and confuse 1B-parameter models. Plain text is easier to follow.
-  static final _xmlTagPattern = RegExp(r'<[^>]+>');
-  String _stripXmlTags(String text) {
-    return text.replaceAll(_xmlTagPattern, '').trim();
   }
 
   @override

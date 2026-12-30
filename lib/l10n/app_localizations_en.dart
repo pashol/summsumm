@@ -794,7 +794,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get localAiTitle => 'On-device AI';
 
   @override
-  String get localAiSubtitleEnabled => 'Using local Gemma 3 1B model';
+  String get localAiSubtitleEnabled => 'Using local Gemma 4 E2B model';
 
   @override
   String get localAiSubtitleDisabled => 'Disabled — uses cloud AI';

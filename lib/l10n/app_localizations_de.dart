@@ -800,7 +800,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get localAiTitle => 'Lokale KI';
 
   @override
-  String get localAiSubtitleEnabled => 'Lokales Gemma 3 1B Modell';
+  String get localAiSubtitleEnabled => 'Lokales Modell Gemma 4 E2B';
 
   @override
   String get localAiSubtitleDisabled => 'Deaktiviert — Cloud-KI';
