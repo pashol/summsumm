@@ -102,3 +102,6 @@ AGENTS.md
 # Tool config
 skills-lock.json
 opencode.json.worktrees
+
+# Embedding model, see scripts/fetch_rag_model.sh
+assets/rag/

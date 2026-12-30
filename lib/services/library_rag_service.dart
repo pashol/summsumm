@@ -1,5 +1,7 @@
 import 'package:mobile_rag_engine/mobile_rag_engine.dart';
 
+import 'rag_engine_setup.dart';
+
 class LibraryRagSearchChunk {
   final int sourceId;
   final String content;
@@ -36,16 +38,7 @@ abstract class LibraryRagClient {
 
 class MobileLibraryRagClient implements LibraryRagClient {
   @override
-  Future<void> initialize() async {
-    if (MobileRag.isInitialized) return;
-    await MobileRag.initialize(
-      tokenizerAsset: 'assets/rag/tokenizer.json',
-      modelAsset: 'assets/rag/model.onnx',
-      databaseName: 'library_rag.sqlite',
-      threadLevel: ThreadUseLevel.medium,
-      deferIndexWarmup: true,
-    );
-  }
+  Future<void> initialize() => ensureRagEngineInitialized();
 
   @override
   Future<int> addDocument(String text, {required String name, required String metadata}) async {
@@ -75,6 +68,10 @@ class MobileLibraryRagClient implements LibraryRagClient {
     final result = await MobileRag.instance.searchHybridWithContext(
       query,
       topK: 12,
+      // The engine's default favours exact keywords, which misses inflected and
+      // paraphrased German questions.
+      vectorWeight: 0.8,
+      bm25Weight: 0.2,
       tokenBudget: tokenBudget,
       // Neighbour expansion re-sorts hits by source id, so the token budget
       // would go to the oldest sources instead of the most relevant ones.

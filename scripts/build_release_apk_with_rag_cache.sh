@@ -37,6 +37,8 @@ export JAVA_HOME="$(select_java_home)"
 export PATH="$JAVA_HOME/bin:$PATH"
 printf 'Using JAVA_HOME=%s\n' "$JAVA_HOME"
 
+"$repo_root/scripts/fetch_rag_model.sh"
+
 if "$repo_root/scripts/rag_engine_cache.sh" restore; then
   printf 'Using cached RAG engine artifacts.\n'
 else
