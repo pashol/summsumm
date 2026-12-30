@@ -849,4 +849,174 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get askLibraryUpdateIndexButton => 'Index aktualisieren';
+
+  @override
+  String get settingsAiSection => 'KI';
+
+  @override
+  String get settingsAiProviderRow => 'Anbieter & Modell';
+
+  @override
+  String get settingsRecordingSection => 'Aufnahme';
+
+  @override
+  String get settingsSummaryGroup => 'Zusammenfassung';
+
+  @override
+  String get settingsLibrarySection => 'Bibliothek & Dokumente';
+
+  @override
+  String get localAiHint =>
+      'Privat und offline nutzbar, sieht aber nur kurze Ausschnitte (4096 Token). Lange Chats oder große Dokumente werden schwächer beantwortet als mit Cloud-KI.';
+
+  @override
+  String localAiDownloading(String percent) {
+    return 'Modell wird geladen… $percent %';
+  }
+
+  @override
+  String get localAiDownloadTitle => 'Lokales KI-Modell laden';
+
+  @override
+  String get localAiDownloadMessage =>
+      'Die lokale KI braucht das Modell Gemma 4 E2B (ca. 2,6 GB). WLAN wird empfohlen.';
+
+  @override
+  String get download => 'Herunterladen';
+
+  @override
+  String downloadFailed(String error) {
+    return 'Download fehlgeschlagen: $error';
+  }
+
+  @override
+  String get transcriptionModelHeader => 'Modell';
+
+  @override
+  String get transcriptionCloudSubtitle =>
+      'Braucht Internet und einen API-Schlüssel';
+
+  @override
+  String get transcriptionTinyAsrSubtitle =>
+      'Auf dem Gerät: schnell, auch live. Ca. 30–40 MB je Sprachpaket';
+
+  @override
+  String get transcriptionWhisperSubtitle =>
+      'Auf dem Gerät: ein Modell für viele Sprachen';
+
+  @override
+  String get liveTranscriptionSetting => 'Live-Transkription';
+
+  @override
+  String get liveTranscriptionSettingSubtitle =>
+      'Text schon während der Aufnahme anzeigen';
+
+  @override
+  String get speakerDiarization => 'Sprechererkennung';
+
+  @override
+  String get speakerDiarizationSubtitle =>
+      'Verschiedene Sprecher unterscheiden';
+
+  @override
+  String get myLanguages => 'Meine Sprachen';
+
+  @override
+  String get addLanguage => 'Sprache hinzufügen';
+
+  @override
+  String get searchLanguages => 'Sprachen suchen';
+
+  @override
+  String get languageAutoHint =>
+      'Die Sprache wird automatisch erkannt, eine pro Aufnahme.';
+
+  @override
+  String get languageSingleHint =>
+      'Eine Sprache pro Aufnahme. Mit weiteren wird sie automatisch erkannt.';
+
+  @override
+  String get languageDownloaded => 'Heruntergeladen';
+
+  @override
+  String languageNotDownloaded(String size) {
+    return 'Nicht heruntergeladen ($size MB)';
+  }
+
+  @override
+  String get languageNoDownload => 'Bereits heruntergeladen';
+
+  @override
+  String languageDownloadSize(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String downloadingPercent(String percent) {
+    return 'Wird geladen… $percent %';
+  }
+
+  @override
+  String get detectionModelMissing =>
+      'Spracherkennung ist nicht heruntergeladen';
+
+  @override
+  String removeLanguageTitle(String language) {
+    return '$language entfernen?';
+  }
+
+  @override
+  String get removeLanguageMessage =>
+      'Dateien, die keine andere Sprache braucht, werden gelöscht.';
+
+  @override
+  String get whisperModels => 'Whisper-Modelle';
+
+  @override
+  String get whisperModelsHint => 'Lade ein Modell, um Whisper zu nutzen';
+
+  @override
+  String get whisperDownloadTitle => 'Modell herunterladen';
+
+  @override
+  String whisperDownloadMessage(String size, String model) {
+    return 'Modell $model ($size) herunterladen? Das kann viel mobiles Datenvolumen verbrauchen.';
+  }
+
+  @override
+  String whisperDownloading(String percent, String model) {
+    return 'Modell $model wird geladen… $percent %';
+  }
+
+  @override
+  String whisperExtracting(String model) {
+    return 'Modell $model wird entpackt…';
+  }
+
+  @override
+  String get whisperAllDownloaded => 'Alle Modelle heruntergeladen';
+
+  @override
+  String get whisperDownloadingExtra => 'Zusätzliche Modelle werden geladen…';
+
+  @override
+  String get whisperDeleteTitle => 'Modell löschen';
+
+  @override
+  String whisperDeleteMessage(String model) {
+    return 'Modell $model löschen?';
+  }
+
+  @override
+  String get whisperSelected => 'Ausgewählt';
+
+  @override
+  String get whisperLoadError => 'Modellinfo konnte nicht geladen werden';
+
+  @override
+  String get liveEnglishOnlyTitle => 'Nur englisches Modell';
+
+  @override
+  String get liveEnglishOnlyMessage =>
+      'Die Live-Transkription mit Whisper nutzt ein englisches Modell, Deutsch wird daher schlecht erkannt. Nutze für Deutsch TinyASR oder die Cloud.';
 }

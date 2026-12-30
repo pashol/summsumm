@@ -7,10 +7,10 @@ import 'package:summsumm/services/tinyasr/tinyasr_ffi.dart';
 import 'package:summsumm/services/tinyasr/tinyasr_model_store.dart';
 import 'package:summsumm/services/tinyasr/wav_reader.dart';
 
-/// Transcribes a recording in a background isolate.
+/// Transcribes a recording in a background isolate. With several languages in
+/// [models], the one spoken first is used for the whole recording.
 Future<List<TranscriptWord>> transcribeWithTinyAsr(
   TinyAsrModelPaths models,
-  String language,
   String audioPath, {
   void Function(double fraction)? onProgress,
 }) async {
@@ -18,7 +18,7 @@ Future<List<TranscriptWord>> transcribeWithTinyAsr(
   final progress = ReceivePort()
     ..listen((fraction) => onProgress?.call(fraction as double));
   try {
-    return await _run(models, language, wavPath, progress.sendPort);
+    return await _run(models, wavPath, progress.sendPort);
   } finally {
     progress.close();
     try {
@@ -30,13 +30,13 @@ Future<List<TranscriptWord>> transcribeWithTinyAsr(
 // Separate function so that the isolate closure captures only sendable values.
 Future<List<TranscriptWord>> _run(
   TinyAsrModelPaths models,
-  String language,
   String wavPath,
   SendPort progress,
 ) {
   return Isolate.run(() {
     final library = TinyAsrLibrary();
-    final handle = library.load(models.asr, models.vad);
+    final language = _detectLanguage(library, models, wavPath);
+    final handle = library.load(models.asr[language]!, models.vad);
     try {
       final file = library.fileNew(handle, language);
       try {
@@ -56,4 +56,25 @@ Future<List<TranscriptWord>> _run(
       library.free(handle);
     }
   });
+}
+
+/// Looks for speech minute by minute, so that a silent start does not decide.
+String _detectLanguage(
+  TinyAsrLibrary library,
+  TinyAsrModelPaths models,
+  String wavPath,
+) {
+  final lidPath = models.lid;
+  if (lidPath == null) return models.asr.keys.first;
+  final lid = library.lidLoad(
+      File(lidPath).readAsBytesSync(), File(models.vad).readAsBytesSync());
+  try {
+    String? found;
+    readWavInChunks(wavPath, (samples, _) {
+      found ??= library.lidDetect(lid, samples, models.asr.keys);
+    }, chunkSamples: 60 * 16000);
+    return models.asr.containsKey(found) ? found! : models.asr.keys.first;
+  } finally {
+    library.lidFree(lid);
+  }
 }

@@ -16,6 +16,16 @@ class _LoadedSettings extends Settings {
 
   @override
   Future<String?> getApiKey(String provider) async => 'test-key';
+
+  @override
+  Future<void> setShowExtractedPdfTextOnly(bool enabled) async {
+    state = state.copyWith(showExtractedPdfTextOnly: enabled);
+  }
+
+  @override
+  Future<void> setLocaleOverride(String? languageCode) async {
+    state = state.copyWith(localeOverride: languageCode);
+  }
 }
 
 void main() {
@@ -52,5 +62,50 @@ void main() {
 
     expect(find.text('AI Text Summarizer'), findsOneWidget);
     expect(find.text('Version 1.2.3  (4)'), findsOneWidget);
+  });
+
+  testWidgets('PDF text switch and app language work in the list',
+      (tester) async {
+    late _LoadedSettings notifier;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(() => notifier = _LoadedSettings()),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final pdf =
+        find.widgetWithText(SwitchListTile, 'Show extracted PDF text only');
+    await tester.scrollUntilVisible(pdf, 200,
+        scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(pdf);
+    await tester.pumpAndSettle();
+    await tester.tap(pdf);
+    await tester.pumpAndSettle();
+    expect(notifier.state.showExtractedPdfTextOnly, isTrue);
+
+    Future<void> chooseLanguage(String current, String next) async {
+      final selected = find.text(current);
+      await tester.scrollUntilVisible(selected, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.ensureVisible(selected);
+      await tester.pumpAndSettle();
+      await tester.tap(selected);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(next).last);
+      await tester.pumpAndSettle();
+    }
+
+    await chooseLanguage('System Default', 'German');
+    expect(notifier.state.localeOverride, 'de');
+    await chooseLanguage('German', 'System Default');
+    expect(notifier.state.localeOverride, isNull);
   });
 }

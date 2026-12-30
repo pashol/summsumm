@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:summsumm/l10n/app_localizations.dart';
@@ -20,7 +18,6 @@ class PromptEditorScreen extends ConsumerStatefulWidget {
 class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
   SummaryStyle _selectedStyle = SummaryStyle.structured;
   final _promptController = TextEditingController();
-  Timer? _debounceTimer;
 
   @override
   void initState() {
@@ -30,7 +27,6 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
 
   @override
   void dispose() {
-    _debounceTimer?.cancel();
     _promptController.dispose();
     super.dispose();
   }
@@ -41,12 +37,9 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
     _promptController.text = text;
   }
 
+  // Saved right away: a delayed save gets lost when the screen or style changes.
   void _onPromptChanged(String text) {
-    _debounceTimer?.cancel();
-    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
-      final notifier = ref.read(settingsProvider.notifier);
-      notifier.setPromptOverride(_selectedStyle.name, text);
-    });
+    ref.read(settingsProvider.notifier).setPromptOverride(_selectedStyle.name, text);
   }
 
   void _resetPrompt() {
@@ -128,7 +121,7 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
         padding: EdgeInsets.only(
           left: 16,
           right: 16,
-          bottom: MediaQuery.of(context).padding.bottom + 16,
+          bottom: MediaQuery.of(context).padding.bottom + 88,
         ),
         children: [
           const SizedBox(height: 8),
@@ -149,13 +142,12 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
                         .map(
                           (s) => DropdownMenuItem(
                             value: s,
-                            child: Text(s.displayName),
+                            child: Text(s.localizedTitle(context)),
                           ),
                         )
                         .toList(),
                     onChanged: (style) {
                       if (style != null) {
-                        _debounceTimer?.cancel();
                         setState(() {
                           _selectedStyle = style;
                         });
@@ -190,16 +182,7 @@ class _PromptEditorScreenState extends ConsumerState<PromptEditorScreen> {
             ),
           ),
           const SizedBox(height: 24),
-          Row(
-            children: [
-              _SectionTitle(title: l10n.customPromptsSection),
-              const Spacer(),
-              IconButton(
-                icon: const Icon(Icons.add),
-                onPressed: _showAddCustomPromptSheet,
-              ),
-            ],
-          ),
+          _SectionTitle(title: l10n.customPromptsSection),
           if (settings.customPrompts.isEmpty)
             GlassCard(
               child: Padding(

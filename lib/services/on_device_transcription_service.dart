@@ -21,7 +21,6 @@ class OnDeviceTranscriptionService {
   final bool _tinyAsrSupported;
   bool _isInitialized = false;
   WhisperModelConfig? _modelConfig;
-  String _tinyAsrLanguage = '';
   TinyAsrModelPaths? _tinyAsrModels;
   List<TranscriptWord> _words = const [];
 
@@ -43,22 +42,21 @@ class OnDeviceTranscriptionService {
         _transcriptionRunner =
             transcriptionRunner ?? SherpaAsrEngine.transcribeInBackground;
 
-  /// Uses TinyASR if [tinyAsrLanguage] is set and the device supports it,
-  /// otherwise the Whisper model of [modelSize]. Can be called again after
+  /// Uses TinyASR if [tinyAsrLanguages] is not empty and the device supports
+  /// it, otherwise the Whisper model of [modelSize]. Can be called again after
   /// the settings changed.
   Future<void> initialize(
     ModelSize modelSize, {
-    String tinyAsrLanguage = '',
+    List<String> tinyAsrLanguages = const [],
   }) async {
     _isInitialized = false;
     _tinyAsrModels = null;
-    _tinyAsrLanguage = _tinyAsrSupported ? tinyAsrLanguage : '';
 
-    if (_tinyAsrLanguage.isNotEmpty) {
-      if (!await _tinyAsrStore.isInstalled(_tinyAsrLanguage)) {
-        await _tinyAsrStore.download(_tinyAsrLanguage);
+    if (_tinyAsrSupported && tinyAsrLanguages.isNotEmpty) {
+      if (!await _tinyAsrStore.isReady(tinyAsrLanguages)) {
+        await _tinyAsrStore.download(tinyAsrLanguages);
       }
-      _tinyAsrModels = await _tinyAsrStore.paths(_tinyAsrLanguage);
+      _tinyAsrModels = await _tinyAsrStore.paths(tinyAsrLanguages);
       _isInitialized = true;
       return;
     }
@@ -90,7 +88,6 @@ class OnDeviceTranscriptionService {
     if (tinyAsrModels != null) {
       _words = await transcribeWithTinyAsr(
         tinyAsrModels,
-        _tinyAsrLanguage,
         audioPath,
         onProgress: (fraction) =>
             onProgress?.call('Transcribing audio…', 0.3 + 0.7 * fraction),

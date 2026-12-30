@@ -48,6 +48,20 @@ class TinyAsrLibrary {
   late final _sessionFree = _lib.lookupFunction<Void Function(Pointer<Void>),
       void Function(Pointer<Void>)>('tinyasr_session_free');
 
+  late final _lidLoad = _lib.lookupFunction<
+      Pointer<Void> Function(Pointer<Uint8>, Size),
+      Pointer<Void> Function(Pointer<Uint8>, int)>('tinylid_load');
+  late final _lidSetVad = _lib.lookupFunction<
+      Int32 Function(Pointer<Void>, Pointer<Uint8>, Size),
+      int Function(Pointer<Void>, Pointer<Uint8>, int)>('tinylid_set_vad');
+  late final _lidDetect = _lib.lookupFunction<
+      Int32 Function(Pointer<Void>, Pointer<Float>, Size, Pointer<Utf8>,
+          Pointer<Utf8>, Size, Pointer<Float>),
+      int Function(Pointer<Void>, Pointer<Float>, int, Pointer<Utf8>,
+          Pointer<Utf8>, int, Pointer<Float>)>('tinylid_detect');
+  late final _lidFree = _lib.lookupFunction<Void Function(Pointer<Void>),
+      void Function(Pointer<Void>)>('tinylid_free');
+
   static const _errorLength = 512;
 
   Pointer<Void> _create(Pointer<Void> Function(Pointer<Utf8> error) create) {
@@ -75,6 +89,46 @@ class TinyAsrLibrary {
   }
 
   void free(Pointer<Void> models) => _free(models);
+
+  T _withBytes<T>(Uint8List bytes, T Function(Pointer<Uint8>) use) {
+    final pointer = calloc<Uint8>(bytes.length);
+    try {
+      pointer.asTypedList(bytes.length).setAll(0, bytes);
+      return use(pointer);
+    } finally {
+      calloc.free(pointer);
+    }
+  }
+
+  /// Language identification. The model copies both buffers.
+  Pointer<Void> lidLoad(Uint8List model, Uint8List vad) {
+    final lid = _withBytes(model, (p) => _lidLoad(p, model.length));
+    if (lid == nullptr ||
+        _withBytes(vad, (p) => _lidSetVad(lid, p, vad.length)) != 0) {
+      if (lid != nullptr) _lidFree(lid);
+      throw StateError('TinyASR: cannot load the language detection model');
+    }
+    return lid;
+  }
+
+  /// Which of [candidates] is spoken, null without speech.
+  String? lidDetect(
+      Pointer<Void> lid, Float32List samples, Iterable<String> candidates) {
+    final list = candidates.join(',').toNativeUtf8();
+    final out = calloc<Uint8>(32).cast<Utf8>();
+    try {
+      final found = _withSamples(
+          samples,
+          (p) => _lidDetect(
+              lid, p, samples.length, list, out, 32, nullptr));
+      return found == 1 ? out.toDartString() : null;
+    } finally {
+      calloc.free(list);
+      calloc.free(out);
+    }
+  }
+
+  void lidFree(Pointer<Void> lid) => _lidFree(lid);
 
   T _withSamples<T>(Float32List samples, T Function(Pointer<Float>) use) {
     final pointer = calloc<Float>(samples.length);

@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:ffi';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -25,11 +27,12 @@ class TinyAsrLiveTranscriber implements LiveTranscriber {
   @override
   Stream<TranscriptSegment> get transcriptStream => _segments.stream;
 
-  /// [language] is a TinyASR language code.
+  /// [language] is a TinyASR language code, or several separated by commas to
+  /// detect which of them is spoken.
   @override
   Future<void> start({required String language}) async {
     if (_audio != null) return;
-    final models = await _store.paths(language);
+    final models = await _store.paths(language.split(','));
     final events = ReceivePort();
     final ready = Completer<SendPort>();
     final done = Completer<String>();
@@ -70,7 +73,7 @@ class TinyAsrLiveTranscriber implements LiveTranscriber {
     });
     await Isolate.spawn(
       _recognize,
-      (events.sendPort, models, language),
+      (events.sendPort, models),
       onError: events.sendPort,
       onExit: events.sendPort,
     );
@@ -108,24 +111,68 @@ class TinyAsrLiveTranscriber implements LiveTranscriber {
   }
 }
 
-Future<void> _recognize((SendPort, TinyAsrModelPaths, String) job) async {
-  final (events, models, language) = job;
+Future<void> _recognize((SendPort, TinyAsrModelPaths) job) async {
+  final (events, models) = job;
   final input = ReceivePort();
   try {
     final library = TinyAsrLibrary();
-    final handle = library.load(models.asr, models.vad);
-    final session = library.sessionNew(handle, language);
+    final lid = models.lid == null
+        ? null
+        : library.lidLoad(File(models.lid!).readAsBytesSync(),
+            File(models.vad).readAsBytesSync());
+    Pointer<Void>? handle;
+    Pointer<Void>? session;
+    // Audio that waits until the language is known.
+    final waiting = <double>[];
+    var nextAttempt = _detectionStep;
+
+    void push(Float32List samples) =>
+        events.send(('events', library.sessionPush(session!, samples)));
+
+    void open(String language) {
+      handle = library.load(models.asr[language]!, models.vad);
+      session = library.sessionNew(handle!, language);
+      if (waiting.isNotEmpty) push(Float32List.fromList(waiting));
+      waiting.clear();
+    }
+
+    String? detect() => library.lidDetect(
+        lid!, Float32List.fromList(waiting), models.asr.keys);
+
+    if (lid == null) open(models.asr.keys.first);
     events.send(input.sendPort);
     await for (final message in input) {
       if (message == null) break;
-      events.send((
-        'events',
-        library.sessionPush(session, pcm16ToFloat32(message as Uint8List)),
-      ));
+      final samples = pcm16ToFloat32(message as Uint8List);
+      if (session != null) {
+        push(samples);
+        continue;
+      }
+      waiting.addAll(samples);
+      // Detecting the language takes a few seconds of speech.
+      if (waiting.length < nextAttempt) continue;
+      nextAttempt += _detectionStep;
+      final found = detect();
+      if (found != null && models.asr.containsKey(found)) {
+        open(found);
+      } else if (waiting.length > _detectionWindow) {
+        // Nothing was said; drop the oldest audio to stay within the window.
+        waiting.removeRange(0, waiting.length - _detectionWindow);
+        nextAttempt = waiting.length + _detectionStep;
+      }
     }
-    events.send(('events', library.sessionFinish(session)));
-    library.sessionFree(session);
-    library.free(handle);
+    if (session == null && waiting.isNotEmpty) {
+      final found = detect();
+      if (found != null) {
+        open(models.asr.containsKey(found) ? found : models.asr.keys.first);
+      }
+    }
+    if (session != null) {
+      events.send(('events', library.sessionFinish(session!)));
+      library.sessionFree(session!);
+      library.free(handle!);
+    }
+    if (lid != null) library.lidFree(lid);
     events.send('done');
   } catch (e) {
     events.send(('error', '$e'));
@@ -133,3 +180,6 @@ Future<void> _recognize((SendPort, TinyAsrModelPaths, String) job) async {
     input.close();
   }
 }
+
+const _detectionStep = 2 * 16000;
+const _detectionWindow = 30 * 16000;

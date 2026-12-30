@@ -19,6 +19,12 @@ const tinyAsrVad = TinyAsrFile(
     '4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13',
     1936861);
 
+/// Language identification, needed to choose between several languages.
+const tinyAsrLid = TinyAsrFile(
+    'tinylid.bin.gz',
+    '40237963d6012b31ac8a62a3efe887f0a1a1a07ed6dd99bf0b3e48b739029876',
+    3877996);
+
 const tinyAsrPacks = [
   TinyAsrFile(
       'am.tzf.gz',
@@ -305,16 +311,20 @@ const tinyAsrLanguages = {
   'zh-Hant': 'Chinese (Traditional)',
 };
 
-/// The pack for [code]: the larger English model, and dedicated packs over
-/// shared ones.
-TinyAsrFile tinyAsrPackFor(String code) {
+/// Packs that understand [code], the preferred one first: the larger English
+/// model, and dedicated packs over shared ones.
+List<TinyAsrFile> tinyAsrPacksFor(String code) {
   final packs = tinyAsrPacks
       .where((p) => p.codes.split(',').contains(code))
       .toList();
   if (packs.isEmpty) {
     throw ArgumentError.value(code, 'code', 'Unsupported TinyASR language');
   }
-  if (code == 'en') return packs.firstWhere((p) => p.name.startsWith('en-es'));
-  packs.sort((a, b) => a.codes.length.compareTo(b.codes.length));
-  return packs.first;
+  int rank(TinyAsrFile p) => code == 'en'
+      ? (p.name.startsWith('en-es') ? 0 : 1)
+      : p.codes.length;
+  return packs..sort((a, b) => rank(a).compareTo(rank(b)));
 }
+
+/// The pack to download for [code].
+TinyAsrFile tinyAsrPackFor(String code) => tinyAsrPacksFor(code).first;

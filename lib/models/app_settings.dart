@@ -5,6 +5,25 @@ import 'package:flutter/foundation.dart';
 import 'custom_prompt.dart';
 import 'transcription_config.dart';
 
+/// Marks a nullable `copyWith` argument as not passed.
+const _keep = Object();
+
+// Older versions had one TinyASR language, empty to use Whisper.
+OnDeviceEngine _engineFromJson(Map<String, dynamic> json) {
+  final name = json['onDeviceEngine'] as String?;
+  if (name != null) return OnDeviceEngine.values.byName(name);
+  return json['tinyAsrLanguage'] == ''
+      ? OnDeviceEngine.whisper
+      : OnDeviceEngine.tinyAsr;
+}
+
+List<String> _languagesFromJson(Map<String, dynamic> json) {
+  final languages = (json['tinyAsrLanguages'] as List<dynamic>?)?.cast<String>();
+  if (languages != null && languages.isNotEmpty) return languages;
+  final old = json['tinyAsrLanguage'] as String? ?? '';
+  return [old.isEmpty ? 'de' : old];
+}
+
 class AppSettings {
   final String provider;
   final String openrouterModel;
@@ -12,22 +31,17 @@ class AppSettings {
   final String language;
   final String summaryStyle;
   final double ttsSpeed;
-  final String openaiKey;
-  final String openrouterKey;
-  final bool debugMode;
   final String? localeOverride;
   final TranscriptionStrategy transcriptionStrategy;
   final ModelSize onDeviceModelSize;
   final bool enableRealTimeTranscription;
   final bool onDeviceDiarization;
-  final String streamingModelLanguage;
-  /// TinyASR language code for on-device transcription, empty to use Whisper.
-  final String tinyAsrLanguage;
-  final bool compressAudioStorage;
+  final OnDeviceEngine onDeviceEngine;
+  /// TinyASR language codes. With more than one, the language is detected.
+  final List<String> tinyAsrLanguages;
   final bool localLibraryChatEnabled;
   final bool showExtractedPdfTextOnly;
   final bool localAiEnabled;
-  final String huggingFaceToken;
   final Map<String, String> promptOverrides;
   final List<CustomPrompt> customPrompts;
   final String? selectedCustomPromptId;
@@ -39,21 +53,16 @@ class AppSettings {
     required this.language,
     required this.summaryStyle,
     required this.ttsSpeed,
-    required this.openaiKey,
-    required this.openrouterKey,
-    this.debugMode = false,
     this.localeOverride,
     this.transcriptionStrategy = TranscriptionStrategy.cloud,
     this.onDeviceModelSize = ModelSize.tiny,
     this.enableRealTimeTranscription = false,
     this.onDeviceDiarization = true,
-    this.streamingModelLanguage = 'English',
-    this.tinyAsrLanguage = 'de',
-    this.compressAudioStorage = false,
+    this.onDeviceEngine = OnDeviceEngine.tinyAsr,
+    this.tinyAsrLanguages = const ['de'],
     this.localLibraryChatEnabled = false,
     this.showExtractedPdfTextOnly = false,
     this.localAiEnabled = false,
-    this.huggingFaceToken = '',
     this.promptOverrides = const {},
     this.customPrompts = const [],
     this.selectedCustomPromptId,
@@ -67,21 +76,16 @@ class AppSettings {
           language: 'Same as input',
           summaryStyle: 'structured',
           ttsSpeed: 1.0,
-          openaiKey: '',
-          openrouterKey: '',
-          debugMode: false,
           localeOverride: null,
           transcriptionStrategy: TranscriptionStrategy.cloud,
           onDeviceModelSize: ModelSize.tiny,
           enableRealTimeTranscription: false,
           onDeviceDiarization: true,
-          streamingModelLanguage: 'English',
-          tinyAsrLanguage: 'de',
-          compressAudioStorage: false,
+          onDeviceEngine: OnDeviceEngine.tinyAsr,
+          tinyAsrLanguages: const ['de'],
           localLibraryChatEnabled: false,
           showExtractedPdfTextOnly: false,
           localAiEnabled: false,
-          huggingFaceToken: '',
           promptOverrides: const {},
           customPrompts: const [],
           selectedCustomPromptId: null,
@@ -94,24 +98,19 @@ class AppSettings {
     String? language,
     String? summaryStyle,
     double? ttsSpeed,
-    String? openaiKey,
-    String? openrouterKey,
-    bool? debugMode,
-    String? localeOverride,
+    Object? localeOverride = _keep,
     TranscriptionStrategy? transcriptionStrategy,
     ModelSize? onDeviceModelSize,
     bool? enableRealTimeTranscription,
     bool? onDeviceDiarization,
-    String? streamingModelLanguage,
-    String? tinyAsrLanguage,
-    bool? compressAudioStorage,
+    OnDeviceEngine? onDeviceEngine,
+    List<String>? tinyAsrLanguages,
     bool? localLibraryChatEnabled,
     bool? showExtractedPdfTextOnly,
     bool? localAiEnabled,
-    String? huggingFaceToken,
     Map<String, String>? promptOverrides,
     List<CustomPrompt>? customPrompts,
-    String? selectedCustomPromptId,
+    Object? selectedCustomPromptId = _keep,
   }) =>
       AppSettings(
         provider: provider ?? this.provider,
@@ -120,25 +119,24 @@ class AppSettings {
         language: language ?? this.language,
         summaryStyle: summaryStyle ?? this.summaryStyle,
         ttsSpeed: ttsSpeed ?? this.ttsSpeed,
-        openaiKey: openaiKey ?? this.openaiKey,
-        openrouterKey: openrouterKey ?? this.openrouterKey,
-        debugMode: debugMode ?? this.debugMode,
-        localeOverride: localeOverride ?? this.localeOverride,
+        localeOverride: identical(localeOverride, _keep)
+            ? this.localeOverride
+            : localeOverride as String?,
         transcriptionStrategy: transcriptionStrategy ?? this.transcriptionStrategy,
         onDeviceModelSize: onDeviceModelSize ?? this.onDeviceModelSize,
         enableRealTimeTranscription: enableRealTimeTranscription ?? this.enableRealTimeTranscription,
         onDeviceDiarization: onDeviceDiarization ?? this.onDeviceDiarization,
-        streamingModelLanguage: streamingModelLanguage ?? this.streamingModelLanguage,
-        tinyAsrLanguage: tinyAsrLanguage ?? this.tinyAsrLanguage,
-        compressAudioStorage: compressAudioStorage ?? this.compressAudioStorage,
+        onDeviceEngine: onDeviceEngine ?? this.onDeviceEngine,
+        tinyAsrLanguages: tinyAsrLanguages ?? this.tinyAsrLanguages,
         localLibraryChatEnabled: localLibraryChatEnabled ?? this.localLibraryChatEnabled,
         showExtractedPdfTextOnly:
             showExtractedPdfTextOnly ?? this.showExtractedPdfTextOnly,
         localAiEnabled: localAiEnabled ?? this.localAiEnabled,
-        huggingFaceToken: huggingFaceToken ?? this.huggingFaceToken,
         promptOverrides: promptOverrides ?? this.promptOverrides,
         customPrompts: customPrompts ?? this.customPrompts,
-        selectedCustomPromptId: selectedCustomPromptId ?? this.selectedCustomPromptId,
+        selectedCustomPromptId: identical(selectedCustomPromptId, _keep)
+            ? this.selectedCustomPromptId
+            : selectedCustomPromptId as String?,
       );
 
   Map<String, dynamic> toJson() => {
@@ -148,21 +146,16 @@ class AppSettings {
         'language': language,
         'summaryStyle': summaryStyle,
         'ttsSpeed': ttsSpeed,
-        'openaiKey': openaiKey,
-        'openrouterKey': openrouterKey,
-        'debugMode': debugMode,
         'localeOverride': localeOverride,
         'transcriptionStrategy': transcriptionStrategy.name,
         'onDeviceModelSize': onDeviceModelSize.name,
         'enableRealTimeTranscription': enableRealTimeTranscription,
         'onDeviceDiarization': onDeviceDiarization,
-        'streamingModelLanguage': streamingModelLanguage,
-        'tinyAsrLanguage': tinyAsrLanguage,
-        'compressAudioStorage': compressAudioStorage,
+        'onDeviceEngine': onDeviceEngine.name,
+        'tinyAsrLanguages': tinyAsrLanguages,
         'localLibraryChatEnabled': localLibraryChatEnabled,
         'showExtractedPdfTextOnly': showExtractedPdfTextOnly,
         'localAiEnabled': localAiEnabled,
-        'huggingFaceToken': huggingFaceToken,
         'promptOverrides': promptOverrides,
         'customPrompts': customPrompts.map((p) => p.toJson()).toList(),
         'selectedCustomPromptId': selectedCustomPromptId,
@@ -175,9 +168,6 @@ class AppSettings {
         language: json['language'] as String? ?? 'English',
         summaryStyle: json['summaryStyle'] as String? ?? 'structured',
         ttsSpeed: (json['ttsSpeed'] as num?)?.toDouble() ?? 1.0,
-        openaiKey: json['openaiKey'] as String? ?? '',
-        openrouterKey: json['openrouterKey'] as String? ?? '',
-        debugMode: json['debugMode'] as bool? ?? false,
         localeOverride: json['localeOverride'] as String?,
         transcriptionStrategy: TranscriptionStrategy.values.byName(
           json['transcriptionStrategy'] as String? ?? 'cloud',
@@ -188,14 +178,12 @@ class AppSettings {
         enableRealTimeTranscription:
             json['enableRealTimeTranscription'] as bool? ?? false,
         onDeviceDiarization: json['onDeviceDiarization'] as bool? ?? true,
-        streamingModelLanguage: json['streamingModelLanguage'] as String? ?? 'English',
-        tinyAsrLanguage: json['tinyAsrLanguage'] as String? ?? 'de',
-        compressAudioStorage: json['compressAudioStorage'] as bool? ?? false,
+        onDeviceEngine: _engineFromJson(json),
+        tinyAsrLanguages: _languagesFromJson(json),
         localLibraryChatEnabled: json['localLibraryChatEnabled'] as bool? ?? false,
         showExtractedPdfTextOnly:
             json['showExtractedPdfTextOnly'] as bool? ?? false,
         localAiEnabled: json['localAiEnabled'] as bool? ?? false,
-        huggingFaceToken: json['huggingFaceToken'] as String? ?? '',
         promptOverrides: (json['promptOverrides'] as Map<String, dynamic>?)?.map(
               (k, v) => MapEntry(k, v?.toString() ?? ''),
             ) ??
@@ -225,21 +213,16 @@ class AppSettings {
         other.language == language &&
         other.summaryStyle == summaryStyle &&
         other.ttsSpeed == ttsSpeed &&
-        other.openaiKey == openaiKey &&
-        other.openrouterKey == openrouterKey &&
-        other.debugMode == debugMode &&
         other.localeOverride == localeOverride &&
         other.transcriptionStrategy == transcriptionStrategy &&
         other.onDeviceModelSize == onDeviceModelSize &&
-        other.tinyAsrLanguage == tinyAsrLanguage &&
+        other.onDeviceEngine == onDeviceEngine &&
+        listEquals(other.tinyAsrLanguages, tinyAsrLanguages) &&
         other.enableRealTimeTranscription == enableRealTimeTranscription &&
         other.onDeviceDiarization == onDeviceDiarization &&
-        other.streamingModelLanguage == streamingModelLanguage &&
-        other.compressAudioStorage == compressAudioStorage &&
         other.localLibraryChatEnabled == localLibraryChatEnabled &&
         other.showExtractedPdfTextOnly == showExtractedPdfTextOnly &&
         other.localAiEnabled == localAiEnabled &&
-        other.huggingFaceToken == huggingFaceToken &&
         other.promptOverrides == promptOverrides &&
         listEquals(other.customPrompts, customPrompts) &&
         other.selectedCustomPromptId == selectedCustomPromptId;
@@ -253,21 +236,16 @@ class AppSettings {
         language,
         summaryStyle,
         ttsSpeed,
-        openaiKey,
-        openrouterKey,
-        debugMode,
         localeOverride,
         transcriptionStrategy,
         onDeviceModelSize,
-        tinyAsrLanguage,
+        onDeviceEngine,
+        Object.hashAll(tinyAsrLanguages),
         enableRealTimeTranscription,
         onDeviceDiarization,
-        streamingModelLanguage,
-        compressAudioStorage,
         localLibraryChatEnabled,
         showExtractedPdfTextOnly,
         localAiEnabled,
-        huggingFaceToken,
         promptOverrides,
         Object.hashAll(customPrompts),
         selectedCustomPromptId,

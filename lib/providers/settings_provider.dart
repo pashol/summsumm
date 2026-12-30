@@ -85,12 +85,6 @@ class Settings extends _$Settings {
     state = state.copyWith(ttsSpeed: speed);
   }
 
-  Future<void> setDebugMode(bool enabled) async {
-    final next = state.copyWith(debugMode: enabled);
-    state = next;
-    await _persist(next);
-  }
-
   Future<void> persistSettings() async {
     await _persist(state);
   }
@@ -122,8 +116,16 @@ class Settings extends _$Settings {
     await _persist(next);
   }
 
-  Future<void> setTinyAsrLanguage(String code) async {
-    final next = state.copyWith(tinyAsrLanguage: code);
+  Future<void> setOnDeviceEngine(OnDeviceEngine engine) async {
+    final next = state.copyWith(onDeviceEngine: engine);
+    state = next;
+    await _persist(next);
+  }
+
+  /// Keeps at least one language.
+  Future<void> setTinyAsrLanguages(List<String> codes) async {
+    if (codes.isEmpty) return;
+    final next = state.copyWith(tinyAsrLanguages: codes);
     state = next;
     await _persist(next);
   }
@@ -136,18 +138,6 @@ class Settings extends _$Settings {
 
   Future<void> setOnDeviceDiarization(bool enabled) async {
     final next = state.copyWith(onDeviceDiarization: enabled);
-    state = next;
-    await _persist(next);
-  }
-
-  Future<void> setStreamingModelLanguage(String language) async {
-    final next = state.copyWith(streamingModelLanguage: language);
-    state = next;
-    await _persist(next);
-  }
-
-  Future<void> setCompressAudioStorage(bool enabled) async {
-    final next = state.copyWith(compressAudioStorage: enabled);
     state = next;
     await _persist(next);
   }
@@ -168,17 +158,6 @@ class Settings extends _$Settings {
     final next = state.copyWith(localAiEnabled: enabled);
     state = next;
     await _persist(next);
-  }
-
-  Future<void> setHuggingFaceToken(String token) async {
-    final next = state.copyWith(huggingFaceToken: token);
-    state = next;
-    await _persist(next);
-    await ref.read(secureStorageProvider).saveHuggingFaceToken(token);
-  }
-
-  Future<String?> getHuggingFaceToken() async {
-    return ref.read(secureStorageProvider).getHuggingFaceToken();
   }
 
   Future<void> setPromptOverride(String style, String text) async {

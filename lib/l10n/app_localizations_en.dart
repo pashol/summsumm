@@ -842,4 +842,170 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get askLibraryUpdateIndexButton => 'Update index';
+
+  @override
+  String get settingsAiSection => 'AI';
+
+  @override
+  String get settingsAiProviderRow => 'Provider & model';
+
+  @override
+  String get settingsRecordingSection => 'Recording';
+
+  @override
+  String get settingsSummaryGroup => 'Summary';
+
+  @override
+  String get settingsLibrarySection => 'Library & documents';
+
+  @override
+  String get localAiHint =>
+      'Private and works offline, but only sees short excerpts (4096 tokens). Long chats or large documents may get weaker answers than with cloud AI.';
+
+  @override
+  String localAiDownloading(String percent) {
+    return 'Downloading model… $percent%';
+  }
+
+  @override
+  String get localAiDownloadTitle => 'Download local AI model';
+
+  @override
+  String get localAiDownloadMessage =>
+      'On-device AI needs the Gemma 4 E2B model (about 2.6 GB). Wi-Fi is recommended.';
+
+  @override
+  String get download => 'Download';
+
+  @override
+  String downloadFailed(String error) {
+    return 'Download failed: $error';
+  }
+
+  @override
+  String get transcriptionModelHeader => 'Model';
+
+  @override
+  String get transcriptionCloudSubtitle => 'Needs internet and an API key';
+
+  @override
+  String get transcriptionTinyAsrSubtitle =>
+      'On device: fast, also live. About 30–40 MB per language pack';
+
+  @override
+  String get transcriptionWhisperSubtitle =>
+      'On device: one model for many languages';
+
+  @override
+  String get liveTranscriptionSetting => 'Live transcription';
+
+  @override
+  String get liveTranscriptionSettingSubtitle => 'Show text while recording';
+
+  @override
+  String get speakerDiarization => 'Speaker diarization';
+
+  @override
+  String get speakerDiarizationSubtitle => 'Identify different speakers';
+
+  @override
+  String get myLanguages => 'My languages';
+
+  @override
+  String get addLanguage => 'Add language';
+
+  @override
+  String get searchLanguages => 'Search languages';
+
+  @override
+  String get languageAutoHint =>
+      'The language is detected automatically, one per recording.';
+
+  @override
+  String get languageSingleHint =>
+      'One language per recording. Add more to detect it automatically.';
+
+  @override
+  String get languageDownloaded => 'Downloaded';
+
+  @override
+  String languageNotDownloaded(String size) {
+    return 'Not downloaded ($size MB)';
+  }
+
+  @override
+  String get languageNoDownload => 'Already downloaded';
+
+  @override
+  String languageDownloadSize(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String downloadingPercent(String percent) {
+    return 'Downloading… $percent%';
+  }
+
+  @override
+  String get detectionModelMissing => 'Language detection is not downloaded';
+
+  @override
+  String removeLanguageTitle(String language) {
+    return 'Remove $language?';
+  }
+
+  @override
+  String get removeLanguageMessage =>
+      'Files that no other language needs are deleted.';
+
+  @override
+  String get whisperModels => 'Whisper models';
+
+  @override
+  String get whisperModelsHint => 'Download a model to use Whisper';
+
+  @override
+  String get whisperDownloadTitle => 'Download model';
+
+  @override
+  String whisperDownloadMessage(String size, String model) {
+    return 'Download the $model model ($size)? This may use a lot of mobile data.';
+  }
+
+  @override
+  String whisperDownloading(String percent, String model) {
+    return 'Downloading $model model… $percent%';
+  }
+
+  @override
+  String whisperExtracting(String model) {
+    return 'Extracting $model model…';
+  }
+
+  @override
+  String get whisperAllDownloaded => 'All models downloaded';
+
+  @override
+  String get whisperDownloadingExtra => 'Downloading additional models…';
+
+  @override
+  String get whisperDeleteTitle => 'Delete model';
+
+  @override
+  String whisperDeleteMessage(String model) {
+    return 'Delete the $model model?';
+  }
+
+  @override
+  String get whisperSelected => 'Selected';
+
+  @override
+  String get whisperLoadError => 'Error loading model info';
+
+  @override
+  String get liveEnglishOnlyTitle => 'English model only';
+
+  @override
+  String get liveEnglishOnlyMessage =>
+      'Live transcription with Whisper uses an English model, so German is recognised poorly. Use TinyASR or cloud transcription for German.';
 }

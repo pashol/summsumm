@@ -1633,6 +1633,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Update index'**
   String get askLibraryUpdateIndexButton;
+
+  /// No description provided for @settingsAiSection.
+  ///
+  /// In en, this message translates to:
+  /// **'AI'**
+  String get settingsAiSection;
+
+  /// No description provided for @settingsAiProviderRow.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider & model'**
+  String get settingsAiProviderRow;
+
+  /// No description provided for @settingsRecordingSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording'**
+  String get settingsRecordingSection;
+
+  /// No description provided for @settingsSummaryGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get settingsSummaryGroup;
+
+  /// No description provided for @settingsLibrarySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Library & documents'**
+  String get settingsLibrarySection;
+
+  /// No description provided for @localAiHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Private and works offline, but only sees short excerpts (4096 tokens). Long chats or large documents may get weaker answers than with cloud AI.'**
+  String get localAiHint;
+
+  /// No description provided for @localAiDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading model… {percent}%'**
+  String localAiDownloading(String percent);
+
+  /// No description provided for @localAiDownloadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download local AI model'**
+  String get localAiDownloadTitle;
+
+  /// No description provided for @localAiDownloadMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'On-device AI needs the Gemma 4 E2B model (about 2.6 GB). Wi-Fi is recommended.'**
+  String get localAiDownloadMessage;
+
+  /// No description provided for @download.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get download;
+
+  /// No description provided for @downloadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Download failed: {error}'**
+  String downloadFailed(String error);
+
+  /// No description provided for @transcriptionModelHeader.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get transcriptionModelHeader;
+
+  /// No description provided for @transcriptionCloudSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs internet and an API key'**
+  String get transcriptionCloudSubtitle;
+
+  /// No description provided for @transcriptionTinyAsrSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'On device: fast, also live. About 30–40 MB per language pack'**
+  String get transcriptionTinyAsrSubtitle;
+
+  /// No description provided for @transcriptionWhisperSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'On device: one model for many languages'**
+  String get transcriptionWhisperSubtitle;
+
+  /// No description provided for @liveTranscriptionSetting.
+  ///
+  /// In en, this message translates to:
+  /// **'Live transcription'**
+  String get liveTranscriptionSetting;
+
+  /// No description provided for @liveTranscriptionSettingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Show text while recording'**
+  String get liveTranscriptionSettingSubtitle;
+
+  /// No description provided for @speakerDiarization.
+  ///
+  /// In en, this message translates to:
+  /// **'Speaker diarization'**
+  String get speakerDiarization;
+
+  /// No description provided for @speakerDiarizationSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Identify different speakers'**
+  String get speakerDiarizationSubtitle;
+
+  /// No description provided for @myLanguages.
+  ///
+  /// In en, this message translates to:
+  /// **'My languages'**
+  String get myLanguages;
+
+  /// No description provided for @addLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'Add language'**
+  String get addLanguage;
+
+  /// No description provided for @searchLanguages.
+  ///
+  /// In en, this message translates to:
+  /// **'Search languages'**
+  String get searchLanguages;
+
+  /// No description provided for @languageAutoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The language is detected automatically, one per recording.'**
+  String get languageAutoHint;
+
+  /// No description provided for @languageSingleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One language per recording. Add more to detect it automatically.'**
+  String get languageSingleHint;
+
+  /// No description provided for @languageDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloaded'**
+  String get languageDownloaded;
+
+  /// No description provided for @languageNotDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Not downloaded ({size} MB)'**
+  String languageNotDownloaded(String size);
+
+  /// No description provided for @languageNoDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Already downloaded'**
+  String get languageNoDownload;
+
+  /// No description provided for @languageDownloadSize.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} MB'**
+  String languageDownloadSize(String size);
+
+  /// No description provided for @downloadingPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading… {percent}%'**
+  String downloadingPercent(String percent);
+
+  /// No description provided for @detectionModelMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Language detection is not downloaded'**
+  String get detectionModelMissing;
+
+  /// No description provided for @removeLanguageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {language}?'**
+  String removeLanguageTitle(String language);
+
+  /// No description provided for @removeLanguageMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Files that no other language needs are deleted.'**
+  String get removeLanguageMessage;
+
+  /// No description provided for @whisperModels.
+  ///
+  /// In en, this message translates to:
+  /// **'Whisper models'**
+  String get whisperModels;
+
+  /// No description provided for @whisperModelsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Download a model to use Whisper'**
+  String get whisperModelsHint;
+
+  /// No description provided for @whisperDownloadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download model'**
+  String get whisperDownloadTitle;
+
+  /// No description provided for @whisperDownloadMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Download the {model} model ({size})? This may use a lot of mobile data.'**
+  String whisperDownloadMessage(String size, String model);
+
+  /// No description provided for @whisperDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading {model} model… {percent}%'**
+  String whisperDownloading(String percent, String model);
+
+  /// No description provided for @whisperExtracting.
+  ///
+  /// In en, this message translates to:
+  /// **'Extracting {model} model…'**
+  String whisperExtracting(String model);
+
+  /// No description provided for @whisperAllDownloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'All models downloaded'**
+  String get whisperAllDownloaded;
+
+  /// No description provided for @whisperDownloadingExtra.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading additional models…'**
+  String get whisperDownloadingExtra;
+
+  /// No description provided for @whisperDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete model'**
+  String get whisperDeleteTitle;
+
+  /// No description provided for @whisperDeleteMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the {model} model?'**
+  String whisperDeleteMessage(String model);
+
+  /// No description provided for @whisperSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected'**
+  String get whisperSelected;
+
+  /// No description provided for @whisperLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Error loading model info'**
+  String get whisperLoadError;
+
+  /// No description provided for @liveEnglishOnlyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'English model only'**
+  String get liveEnglishOnlyTitle;
+
+  /// No description provided for @liveEnglishOnlyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Live transcription with Whisper uses an English model, so German is recognised poorly. Use TinyASR or cloud transcription for German.'**
+  String get liveEnglishOnlyMessage;
 }
 
 class _AppLocalizationsDelegate

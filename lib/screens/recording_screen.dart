@@ -183,7 +183,8 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
 
   Future<bool> _startLiveTranscription() async {
     final settings = ref.read(settingsProvider);
-    final useTinyAsr = tinyAsrSupported && settings.tinyAsrLanguage.isNotEmpty;
+    final useTinyAsr = tinyAsrSupported &&
+        settings.onDeviceEngine == OnDeviceEngine.tinyAsr;
     final LiveTranscriber service = useTinyAsr
         ? ref.read(tinyAsrLiveTranscriberProvider)
         : ref.read(realTimeTranscriptionServiceProvider);
@@ -193,8 +194,9 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
     try {
       await service.start(
         language: useTinyAsr
-            ? settings.tinyAsrLanguage
-            : settings.streamingModelLanguage,
+            ? settings.tinyAsrLanguages.join(',')
+            // The only streaming model there is.
+            : 'English',
       );
       _liveTranscriber = service;
 

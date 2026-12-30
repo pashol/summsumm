@@ -4,8 +4,10 @@ import 'package:summsumm/l10n/app_localizations.dart';
 
 import '../../models/app_settings.dart';
 import '../../models/ai_model.dart';
-import '../../providers/models_provider.dart';
+import '../../providers/meeting_provider.dart' show aiServiceProvider;
+import '../../providers/models_provider.dart' hide aiServiceProvider;
 import '../../providers/settings_provider.dart';
+import '../../services/ai_service.dart';
 
 class AiModelsScreen extends ConsumerStatefulWidget {
   const AiModelsScreen({super.key});
@@ -17,6 +19,12 @@ class AiModelsScreen extends ConsumerStatefulWidget {
 class _AiModelsScreenState extends ConsumerState<AiModelsScreen> {
   bool _showAdvanced = false;
   String _apiKey = '';
+  final _keyCtrl = TextEditingController();
+  bool _keyLoaded = false;
+  bool _showKey = false;
+  bool _testing = false;
+  String? _testResult;
+  bool _testFailed = false;
 
   @override
   void initState() {
@@ -25,12 +33,83 @@ class _AiModelsScreenState extends ConsumerState<AiModelsScreen> {
   }
 
   Future<void> _loadApiKey() async {
+    final provider = ref.read(settingsProvider).provider;
+    final key =
+        await ref.read(settingsProvider.notifier).getApiKey(provider) ?? '';
+    // The provider may have changed while reading.
+    if (!mounted || ref.read(settingsProvider).provider != provider) return;
+    setState(() {
+      _apiKey = key;
+      _keyCtrl.text = key;
+      _keyLoaded = true;
+    });
+  }
+
+  Future<void> _saveKey() async {
+    // An unloaded, empty field must not overwrite the stored key.
+    if (!_keyLoaded) return;
+    final key = _keyCtrl.text.trim();
+    await ref
+        .read(settingsProvider.notifier)
+        .saveApiKey(ref.read(settingsProvider).provider, key);
+    if (mounted) setState(() => _apiKey = key);
+  }
+
+  Future<void> _switchProvider(String provider) async {
+    await _saveKey();
+    if (!mounted) return;
+    setState(() {
+      _keyLoaded = false;
+      _keyCtrl.clear();
+      _apiKey = '';
+      _testResult = null;
+    });
+    await ref.read(settingsProvider.notifier).setProvider(provider);
+    await _loadApiKey();
+  }
+
+  void _showResult(String message, {required bool failed}) {
+    if (!mounted) return;
+    setState(() {
+      _testResult = message;
+      _testFailed = failed;
+    });
+  }
+
+  Future<void> _testConnection() async {
+    final l10n = AppLocalizations.of(context)!;
+    await _saveKey();
     final settings = ref.read(settingsProvider);
-    final notifier = ref.read(settingsProvider.notifier);
-    final key = await notifier.getApiKey(settings.provider) ?? '';
-    if (mounted) {
-      setState(() => _apiKey = key);
+    if (_apiKey.isEmpty) {
+      return _showResult(l10n.settingsEnterApiKeyFirst, failed: true);
     }
+    if (settings.activeModel.isEmpty) {
+      return _showResult(l10n.settingsSelectModelFirst, failed: true);
+    }
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    try {
+      await ref.read(aiServiceProvider).testConnection(
+            apiKey: _apiKey,
+            model: settings.activeModel,
+            provider: settings.provider,
+          );
+      _showResult(l10n.settingsConnectionSuccess, failed: false);
+    } on AiException catch (e) {
+      _showResult(e.message, failed: true);
+    } catch (e) {
+      _showResult(e.toString(), failed: true);
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _keyCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -42,10 +121,11 @@ class _AiModelsScreenState extends ConsumerState<AiModelsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.settingsModelSection),
+        title: Text(l10n.settingsAiProviderRow),
       ),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(
+            16, 16, 16, MediaQuery.of(context).padding.bottom + 16),
         children: [
           DropdownButtonFormField<String>(
             initialValue: settings.provider,
@@ -64,13 +144,63 @@ class _AiModelsScreenState extends ConsumerState<AiModelsScreen> {
                 child: Text(l10n.settingsOpenAi),
               ),
             ],
-            onChanged: (v) async {
-              if (v != null && v != settings.provider) {
-                await notifier.setProvider(v);
-              }
+            onChanged: (v) {
+              if (v != null && v != settings.provider) _switchProvider(v);
             },
           ),
           const SizedBox(height: 12),
+          TextField(
+            controller: _keyCtrl,
+            obscureText: !_showKey,
+            decoration: InputDecoration(
+              labelText: l10n.settingsApiKeyLabel,
+              border: const OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.key),
+              suffixIcon: IconButton(
+                icon: Icon(_showKey ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => _showKey = !_showKey),
+              ),
+            ),
+            onEditingComplete: _saveKey,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonal(
+                  onPressed: _saveKey,
+                  child: Text(l10n.settingsSaveKey),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: _testing ? null : _testConnection,
+                  icon: _testing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.wifi_tethering),
+                  label: Text(l10n.settingsTestButton),
+                ),
+              ),
+            ],
+          ),
+          if (_testResult != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _testResult!,
+              style: TextStyle(
+                color: _testFailed
+                    ? Theme.of(context).colorScheme.error
+                    : Theme.of(context).colorScheme.primary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+          const SizedBox(height: 24),
           if (isProviderOpenAi) ...[
             DropdownButtonFormField<String>(
               initialValue: settings.openaiModel.isEmpty
@@ -93,6 +223,9 @@ class _AiModelsScreenState extends ConsumerState<AiModelsScreen> {
             ),
           ] else ...[
             DropdownButtonFormField<String>(
+              // Rebuilt when a model is picked from the full list below.
+              key: ValueKey(settings.openrouterModel),
+              isExpanded: true,
               initialValue: settings.openrouterModel.isEmpty
                   ? null
                   : settings.openrouterModel,
@@ -101,12 +234,17 @@ class _AiModelsScreenState extends ConsumerState<AiModelsScreen> {
                 border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.psychology_outlined),
               ),
-              items: kCuratedModels
-                  .map((m) => DropdownMenuItem(
-                        value: m.id,
-                        child: Text(m.name),
-                      ),)
-                  .toList(),
+              items: [
+                for (final m in kCuratedModels)
+                  DropdownMenuItem(value: m.id, child: Text(m.name)),
+                if (settings.openrouterModel.isNotEmpty &&
+                    !kCuratedModels
+                        .any((m) => m.id == settings.openrouterModel))
+                  DropdownMenuItem(
+                    value: settings.openrouterModel,
+                    child: Text(settings.openrouterModel),
+                  ),
+              ],
               onChanged: (v) {
                 if (v != null) notifier.setOpenRouterModel(v);
               },

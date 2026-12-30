@@ -418,7 +418,10 @@ class MeetingNotifier extends FamilyNotifier<Meeting, String> {
 
       await service
           .initialize(settings.onDeviceModelSize,
-              tinyAsrLanguage: settings.tinyAsrLanguage)
+              tinyAsrLanguages:
+                  settings.onDeviceEngine == OnDeviceEngine.tinyAsr
+                      ? settings.tinyAsrLanguages
+                      : const [])
           .timeout(const Duration(minutes: 3));
 
       // Transcribe

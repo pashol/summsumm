@@ -5,7 +5,6 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:summsumm/models/app_settings.dart';
 import 'package:summsumm/services/tinyasr/tinyasr_catalog.dart';
 import 'package:summsumm/services/tinyasr/tinyasr_live_text.dart';
 import 'package:summsumm/services/tinyasr/tinyasr_model_store.dart';
@@ -100,16 +99,49 @@ void main() {
     expect(Directory('${dir.path}/tinyasr_models').listSync(), hasLength(1));
   });
 
-  test('old settings default to German, and the choice is kept', () {
-    final old = const AppSettings.defaults().toJson()
-      ..remove('tinyAsrLanguage');
+  group('language packs', () {
+    late TinyAsrModelStore store;
 
-    expect(AppSettings.fromJson(old).tinyAsrLanguage, 'de');
-    expect(
-        AppSettings.fromJson(const AppSettings.defaults()
-                .copyWith(tinyAsrLanguage: '')
-                .toJson())
-            .tinyAsrLanguage,
-        '');
+    setUp(() {
+      store = TinyAsrModelStore(baseDir: () async => dir);
+      Directory('${dir.path}/tinyasr_models').createSync();
+    });
+
+    void install(TinyAsrFile file) =>
+        File('${dir.path}/tinyasr_models/${file.localName}')
+            .writeAsBytesSync([1]);
+
+    test('a shared pack stays while another language needs it', () async {
+      install(tinyAsrVad);
+      install(tinyAsrPackFor('de'));
+
+      await store.delete('de', keep: ['de', 'fr']);
+      expect(await store.isInstalled('fr'), isTrue);
+
+      await store.delete('fr', keep: ['fr']);
+      expect(await store.isInstalled('fr'), isFalse);
+    });
+
+    test('several languages need the detection model', () async {
+      install(tinyAsrVad);
+      install(tinyAsrPackFor('de'));
+
+      expect(await store.isReady(['de']), isTrue);
+      expect(await store.isReady(['de', 'fr']), isFalse);
+      expect((await store.paths(['de'])).lid, isNull);
+      await expectLater(store.paths(['de', 'fr']), throwsStateError);
+
+      install(tinyAsrLid);
+      final paths = await store.paths(['de', 'fr']);
+      expect(paths.lid, endsWith('tinylid.bin'));
+      expect(paths.asr['de'], paths.asr['fr']);
+    });
+
+    test('any installed pack of a language is used', () async {
+      install(tinyAsrVad);
+      install(tinyAsrPacksFor('en')[1]);
+
+      expect(await store.isInstalled('en'), isTrue);
+    });
   });
 }

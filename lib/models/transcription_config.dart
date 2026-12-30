@@ -143,3 +143,6 @@ class StreamingModelConfig {
     required this.language,
   });
 }
+
+/// Engine for on-device transcription.
+enum OnDeviceEngine { tinyAsr, whisper }
