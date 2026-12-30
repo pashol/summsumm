@@ -108,3 +108,6 @@ opencode.json.worktrees
 
 # Embedding model, see scripts/fetch_rag_model.sh
 assets/rag/
+
+# Signing passwords
+key.properties
