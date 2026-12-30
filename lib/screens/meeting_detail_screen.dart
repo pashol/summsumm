@@ -23,6 +23,7 @@ import 'package:summsumm/utils/markdown_text.dart';
 import 'package:summsumm/utils/transcription_status.dart';
 import 'package:summsumm/widgets/meeting_share_sheet.dart';
 import 'package:summsumm/services/audio_player_service.dart';
+import 'package:summsumm/widgets/pdf_scroll_handle.dart';
 
 class MeetingDetailScreen extends ConsumerStatefulWidget {
   final String meetingId;
@@ -53,6 +54,7 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
   final ScrollController _summarizingScrollController = ScrollController();
   final ScrollController _summaryScrollController = ScrollController();
   final ScrollController _transcriptScrollController = ScrollController();
+  final _pdfViewerController = PdfViewerController();
   final AudioPlayerService _audioPlayer = AudioPlayerService();
   bool _isPlaying = false;
   Duration _audioPosition = Duration.zero;
@@ -1114,10 +1116,22 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
     // the UI.
     return PdfViewer.file(
       path,
+      controller: _pdfViewerController,
       params: PdfViewerParams(
         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         loadingBannerBuilder: (_, _, _) =>
             const Center(child: CircularProgressIndicator()),
+        viewerOverlayBuilder: (context, _, _) => [
+          PdfViewerScrollThumb(
+            controller: _pdfViewerController,
+            thumbSize: PdfScrollHandle.size,
+            margin: 0,
+            thumbBuilder: (_, _, pageNumber, controller) => PdfScrollHandle(
+              pageNumber: pageNumber,
+              pageCount: controller.pageCount,
+            ),
+          ),
+        ],
       ),
     );
   }
