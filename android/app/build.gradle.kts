@@ -33,9 +33,6 @@ val stageSherpaOnnxRuntimeJniLibs by tasks.registering(Copy::class) {
     from("$pubCacheDir/hosted/pub.dev/sherpa_onnx_android_arm64-$sherpaOnnxAndroidVersion/android/src/main/jniLibs/arm64-v8a/libonnxruntime.so") {
         into("arm64-v8a")
     }
-    from("$pubCacheDir/hosted/pub.dev/sherpa_onnx_android_armeabi-$sherpaOnnxAndroidVersion/android/src/main/jniLibs/armeabi-v7a/libonnxruntime.so") {
-        into("armeabi-v7a")
-    }
     into(sherpaOnnxRuntimeJniLibsDir)
 }
 
@@ -55,7 +52,7 @@ android {
         versionName = "1.0.0"
         multiDexEnabled = true
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            abiFilters += listOf("arm64-v8a")
         }
     }
 
@@ -71,7 +68,9 @@ android {
     packaging {
         jniLibs {
             pickFirsts += "lib/arm64-v8a/libonnxruntime.so"
-            pickFirsts += "lib/armeabi-v7a/libonnxruntime.so"
+            // The app is arm64 only. abiFilters alone doesn't keep the plugins'
+            // libraries for other ABIs out of the APK.
+            excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
         }
     }
 
