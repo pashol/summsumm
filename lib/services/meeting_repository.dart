@@ -47,7 +47,9 @@ class MeetingRepository {
     final jsonFile = File(path.join(dir.path, '${meeting.id}.json'));
     final tempFile = File('${jsonFile.path}.tmp');
     tempFile.writeAsStringSync(jsonEncode(meeting.toJson()));
-    await tempFile.rename(jsonFile.path);
+    // Synchronous on purpose: saves overlap (progress updates are not awaited)
+    // and share the temp file, so nothing may run between write and rename.
+    tempFile.renameSync(jsonFile.path);
   }
 
   Future<void> delete(Meeting meeting) async {

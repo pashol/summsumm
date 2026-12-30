@@ -11,7 +11,7 @@ import 'package:summsumm/models/meeting.dart';
 import 'package:summsumm/models/summary_style.dart';
 import 'package:summsumm/models/app_settings.dart';
 import 'package:summsumm/models/transcription_config.dart';
-import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
+import 'package:pdfrx/pdfrx.dart';
 import 'package:summsumm/theme/reduced_motion.dart';
 import 'package:summsumm/providers/meeting_chat_provider.dart';
 import 'package:summsumm/providers/meeting_library_provider.dart';
@@ -23,6 +23,7 @@ import 'package:summsumm/utils/markdown_text.dart';
 import 'package:summsumm/utils/transcription_status.dart';
 import 'package:summsumm/widgets/meeting_share_sheet.dart';
 import 'package:summsumm/services/audio_player_service.dart';
+import 'package:summsumm/widgets/pdf_scroll_handle.dart';
 
 class MeetingDetailScreen extends ConsumerStatefulWidget {
   final String meetingId;
@@ -53,6 +54,7 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
   final ScrollController _summarizingScrollController = ScrollController();
   final ScrollController _summaryScrollController = ScrollController();
   final ScrollController _transcriptScrollController = ScrollController();
+  final _pdfViewerController = PdfViewerController();
   final AudioPlayerService _audioPlayer = AudioPlayerService();
   bool _isPlaying = false;
   Duration _audioPosition = Duration.zero;
@@ -68,6 +70,10 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
     return meeting.type == MeetingType.document &&
         meeting.audioPath.toLowerCase().endsWith('.pdf');
   }
+
+  bool _showsPdfViewer(Meeting meeting) =>
+      _isPdfDocument(meeting) &&
+      !ref.watch(settingsProvider).showExtractedPdfTextOnly;
 
   @override
   void initState() {
@@ -896,8 +902,11 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
     MeetingNotifier provider,
     AppLocalizations l10n,
   ) {
+    // The PDF itself needs no extracted text, which may still be missing right
+    // after the import or for scans.
     if (meeting.type == MeetingType.document &&
-        (meeting.transcript?.trim().isNotEmpty ?? false)) {
+        (_showsPdfViewer(meeting) ||
+            (meeting.transcript?.trim().isNotEmpty ?? false))) {
       return _buildDocumentContentTab(meeting, provider, l10n);
     }
 
@@ -1071,10 +1080,6 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
     MeetingNotifier provider,
     AppLocalizations l10n,
   ) {
-    final settings = ref.watch(settingsProvider);
-    final showPdfViewer =
-        _isPdfDocument(meeting) && !settings.showExtractedPdfTextOnly;
-
     return Column(
       children: [
         MaterialBanner(
@@ -1085,7 +1090,7 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
           ).colorScheme.surfaceContainerHighest,
         ),
         Expanded(
-          child: showPdfViewer
+          child: _showsPdfViewer(meeting)
               ? _buildPdfContentPane(meeting, l10n)
               : _buildExtractedDocumentTextPane(meeting, provider, l10n),
         ),
@@ -1107,7 +1112,28 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
       );
     }
 
-    return SfPdfViewer.file(File(path));
+    // Parses and renders in a background isolate, so large files don't block
+    // the UI.
+    return PdfViewer.file(
+      path,
+      controller: _pdfViewerController,
+      params: PdfViewerParams(
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+        loadingBannerBuilder: (_, _, _) =>
+            const Center(child: CircularProgressIndicator()),
+        viewerOverlayBuilder: (context, _, _) => [
+          PdfViewerScrollThumb(
+            controller: _pdfViewerController,
+            thumbSize: PdfScrollHandle.size,
+            margin: 0,
+            thumbBuilder: (_, _, pageNumber, controller) => PdfScrollHandle(
+              pageNumber: pageNumber,
+              pageCount: controller.pageCount,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildExtractedDocumentTextPane(
@@ -1308,7 +1334,7 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
     if (text.isEmpty) return;
     _chatInputController.clear();
     if (meeting.type == MeetingType.document) {
-      notifier.sendDocumentMessage(text, audioPath: meeting.audioPath);
+      notifier.sendDocumentMessage(text, document: meeting);
     } else {
       notifier.sendMessage(
         text,

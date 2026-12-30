@@ -219,7 +219,7 @@ class _FakeOnDeviceTranscriptionService extends OnDeviceTranscriptionService {
   var diarizeCalls = 0;
 
   @override
-  Future<void> initialize(ModelSize modelSize) async {}
+  Future<void> initialize(ModelSize modelSize, {String tinyAsrLanguage = ''}) async {}
 
   @override
   Future<String> transcribeFile(

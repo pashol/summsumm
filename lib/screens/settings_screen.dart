@@ -187,7 +187,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           builder: (context) => AlertDialog(
                             title: const Text('Download Local AI Model'),
                             content: const Text(
-                                'The Gemma 3 1B model (~750 MB) must be downloaded to use on-device AI.\n\nA Hugging Face token is required.\n\nDownload now?'),
+                                'The Gemma 4 E2B model (~2.6 GB) must be downloaded to use on-device AI. Wi-Fi is recommended.\n\nDownload now?'),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(context, false),
@@ -203,9 +203,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         if (confirmed != true || !mounted) return;
                         setState(() => _localAiDownloading = true);
                         try {
-                          final token = await ref
-                              .read(settingsProvider.notifier)
-                              .getHuggingFaceToken();
                           await localLlm.downloadModel(
                             onProgress: (progress) {
                               if (mounted) {
@@ -213,7 +210,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     _localAiDownloadProgress = progress);
                               }
                             },
-                            token: token,
                           );
                           if (mounted) {
                             ref
@@ -255,8 +251,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     bottom: 4,
                   ),
                   child: Text(
-                    'Privacy-friendly and works offline, but has a very small context window (2048 tokens). '
-                    'Long conversations or large documents may produce confusing answers. '
+                    'Privacy-friendly and works offline, but only sees short excerpts at a time (4096 tokens). '
+                    'Long conversations or large documents may produce weaker answers. '
                     'Use cloud AI for best results.',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context)

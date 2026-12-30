@@ -1,10 +1,11 @@
 import 'package:summsumm/models/meeting.dart';
 
-Meeting recoverStaleTranscription(Meeting meeting) {
+/// With [appRestarted] nothing can be running any more, whatever was saved.
+Meeting recoverStaleTranscription(Meeting meeting, {bool appRestarted = false}) {
   if (meeting.status != MeetingStatus.transcribing) return meeting;
 
   final status = meeting.transcriptionStatus?.trim();
-  if (status != null && status.isNotEmpty) return meeting;
+  if (!appRestarted && status != null && status.isNotEmpty) return meeting;
 
   return meeting.copyWith(
     status: MeetingStatus.failed,

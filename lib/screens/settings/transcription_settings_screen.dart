@@ -6,7 +6,9 @@ import '../../models/transcription_config.dart';
 import '../../providers/model_download_provider.dart';
 import '../../providers/settings_provider.dart';
 import '../../services/processing_service.dart';
+import '../../services/tinyasr/tinyasr_support.dart';
 import '../../services/transcription_model_download_plan.dart';
+import 'tinyasr_section.dart';
 
 class TranscriptionSettingsScreen extends ConsumerStatefulWidget {
   const TranscriptionSettingsScreen({super.key});
@@ -56,8 +58,11 @@ class _TranscriptionSettingsScreenState
           if (settings.transcriptionStrategy ==
               TranscriptionStrategy.onDevice) ...[
             const SizedBox(height: 16),
+            if (tinyAsrSupported) const TinyAsrSection(),
             Text(
-              'Speech Recognition Models',
+              tinyAsrSupported && settings.tinyAsrLanguage.isNotEmpty
+                  ? 'Whisper models (not used while TinyASR is selected)'
+                  : 'Speech Recognition Models',
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -214,8 +219,11 @@ class _TranscriptionSettingsScreenState
                                                 final plan =
                                                     transcriptionModelDownloadPlan(
                                                   enableRealTimeTranscription:
-                                                      settings
-                                                          .enableRealTimeTranscription,
+                                                      settings.enableRealTimeTranscription &&
+                                                          !(tinyAsrSupported &&
+                                                              settings
+                                                                  .tinyAsrLanguage
+                                                                  .isNotEmpty),
                                                   onDeviceDiarization: settings
                                                       .onDeviceDiarization,
                                                 );
@@ -383,7 +391,10 @@ class _TranscriptionSettingsScreenState
               subtitle: const Text('Transcribe while recording'),
               value: settings.enableRealTimeTranscription,
               onChanged: (v) async {
-                if (v && settings.language == 'German') {
+                if (v &&
+                    settings.language == 'German' &&
+                    !(tinyAsrSupported &&
+                        settings.tinyAsrLanguage.isNotEmpty)) {
                   await showDialog<void>(
                     context: context,
                     builder: (context) => AlertDialog(

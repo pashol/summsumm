@@ -794,7 +794,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get localAiTitle => 'On-device AI';
 
   @override
-  String get localAiSubtitleEnabled => 'Using local Gemma 3 1B model';
+  String get localAiSubtitleEnabled => 'Using local Gemma 4 E2B model';
 
   @override
   String get localAiSubtitleDisabled => 'Disabled — uses cloud AI';
@@ -830,6 +830,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get askLibraryStaleBanner =>
       'Library changed. Answers may miss recent updates.';
+
+  @override
+  String askLibraryUnreadable(String titles) {
+    return 'Could not read, not searchable: $titles';
+  }
 
   @override
   String get askLibraryStaleBannerError =>

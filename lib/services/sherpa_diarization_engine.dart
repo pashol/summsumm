@@ -1,5 +1,6 @@
-import 'dart:io';
 import 'dart:ffi';
+import 'dart:io';
+import 'dart:isolate';
 import 'package:ffmpeg_kit_flutter_new_audio/ffmpeg_kit.dart';
 import 'package:ffmpeg_kit_flutter_new_audio/return_code.dart';
 import 'package:path/path.dart' as p;
@@ -38,17 +39,14 @@ Future<String> _convertToDiarizationWav(String inputPath) async {
 }
 
 class SherpaDiarizationEngine {
-  sherpa.OfflineSpeakerDiarization? _diarization;
   final ModelDownloadManager _downloadManager;
-  bool _isInitialized = false;
+  String? _modelsDir;
 
   SherpaDiarizationEngine({ModelDownloadManager? downloadManager})
       : _downloadManager = downloadManager ?? ModelDownloadManager();
 
   Future<void> loadModel() async {
-    if (_isInitialized) return;
-
-    sherpa.initBindings();
+    if (isInitialized) return;
 
     // Download models if needed
     if (!await _downloadManager.isSegmentationModelAvailable()) {
@@ -58,42 +56,12 @@ class SherpaDiarizationEngine {
       await _downloadManager.downloadEmbeddingModel();
     }
 
-    final dir = await _downloadManager.getModelsDir();
-
-    final segmentationConfig = sherpa.OfflineSpeakerSegmentationModelConfig(
-      pyannote: sherpa.OfflineSpeakerSegmentationPyannoteModelConfig(
-        model: '$dir/sherpa-onnx-pyannote-segmentation-3-0.onnx',
-      ),
-    );
-
-    final embeddingConfig = sherpa.SpeakerEmbeddingExtractorConfig(
-      model: '$dir/speaker-embedding.onnx',
-    );
-
-    const clusteringConfig = sherpa.FastClusteringConfig(
-      numClusters: -1, // Auto-detect
-      threshold: 0.5,
-    );
-
-    final config = sherpa.OfflineSpeakerDiarizationConfig(
-      segmentation: segmentationConfig,
-      embedding: embeddingConfig,
-      clustering: clusteringConfig,
-      minDurationOn: 0.2,
-      minDurationOff: 0.5,
-    );
-
-    _diarization = sherpa.OfflineSpeakerDiarization(config);
-
-    if (_diarization!.ptr == nullptr) {
-      throw StateError('Failed to initialize diarization engine');
-    }
-
-    _isInitialized = true;
+    _modelsDir = await _downloadManager.getModelsDir();
   }
 
   Future<List<SpeakerSegment>> diarize(String audioPath) async {
-    if (!_isInitialized || _diarization == null) {
+    final modelsDir = _modelsDir;
+    if (modelsDir == null) {
       throw StateError('Engine not initialized. Call loadModel() first.');
     }
 
@@ -110,26 +78,7 @@ class SherpaDiarizationEngine {
     }
 
     try {
-      final waveData = sherpa.readWave(wavPath);
-
-      if (_diarization!.sampleRate != waveData.sampleRate) {
-        throw StateError(
-          'Sample rate mismatch: expected ${_diarization!.sampleRate}, got ${waveData.sampleRate}',
-        );
-      }
-
-      final segments = _diarization!.process(samples: waveData.samples);
-
-      return segments
-          .map(
-            (s) => SpeakerSegment(
-              speakerLabel: 'Speaker ${s.speaker + 1}',
-              startTime: s.start,
-              endTime: s.end,
-              text: '', // Text will be filled by caller
-            ),
-          )
-          .toList();
+      return await _diarizeInBackground(modelsDir, wavPath);
     } finally {
       if (needsCleanup) {
         try {
@@ -140,10 +89,62 @@ class SherpaDiarizationEngine {
   }
 
   Future<void> dispose() async {
-    _diarization?.free();
-    _diarization = null;
-    _isInitialized = false;
+    _modelsDir = null;
   }
 
-  bool get isInitialized => _isInitialized;
+  bool get isInitialized => _modelsDir != null;
+}
+
+/// Diarization takes minutes for long recordings, so it must not run on the UI
+/// isolate. Top-level, so that the closure captures only the two strings.
+Future<List<SpeakerSegment>> _diarizeInBackground(
+  String modelsDir,
+  String wavPath,
+) =>
+    Isolate.run(() => _diarize(modelsDir, wavPath));
+
+List<SpeakerSegment> _diarize(String modelsDir, String wavPath) {
+  sherpa.initBindings();
+
+  final diarization = sherpa.OfflineSpeakerDiarization(
+    sherpa.OfflineSpeakerDiarizationConfig(
+      segmentation: sherpa.OfflineSpeakerSegmentationModelConfig(
+        pyannote: sherpa.OfflineSpeakerSegmentationPyannoteModelConfig(
+          model: '$modelsDir/sherpa-onnx-pyannote-segmentation-3-0.onnx',
+        ),
+      ),
+      embedding: sherpa.SpeakerEmbeddingExtractorConfig(
+        model: '$modelsDir/speaker-embedding.onnx',
+      ),
+      clustering: const sherpa.FastClusteringConfig(
+        numClusters: -1, // Auto-detect
+        threshold: 0.5,
+      ),
+      minDurationOn: 0.2,
+      minDurationOff: 0.5,
+    ),
+  );
+  if (diarization.ptr == nullptr) {
+    throw StateError('Failed to initialize diarization engine');
+  }
+
+  try {
+    final waveData = sherpa.readWave(wavPath);
+    if (diarization.sampleRate != waveData.sampleRate) {
+      throw StateError(
+        'Sample rate mismatch: expected ${diarization.sampleRate}, got ${waveData.sampleRate}',
+      );
+    }
+    return [
+      for (final s in diarization.process(samples: waveData.samples))
+        SpeakerSegment(
+          speakerLabel: 'Speaker ${s.speaker + 1}',
+          startTime: s.start,
+          endTime: s.end,
+          text: '', // Text will be filled by caller
+        ),
+    ];
+  } finally {
+    diarization.free();
+  }
 }

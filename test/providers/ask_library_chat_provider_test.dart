@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:summsumm/models/app_settings.dart';
+import 'package:summsumm/models/chat_message.dart';
 import 'package:summsumm/models/chat_session.dart';
 import 'package:summsumm/models/library_rag.dart';
 import 'package:summsumm/providers/ask_library_chat_provider.dart';
+import 'package:summsumm/providers/ask_library_session_provider.dart';
 import 'package:summsumm/providers/chat_repository_provider.dart';
 import 'package:summsumm/providers/library_rag_provider.dart';
 import 'package:summsumm/providers/models_provider.dart';
@@ -276,7 +280,153 @@ void main() {
     expect(state.messages.last.content, 'Local answer');
     expect(state.isStreaming, isFalse);
   });
+
+  test('retrieval query puts the question first and shortens history',
+      () async {
+    final longAnswer = 'start ${'x' * 3000} end';
+    final fakeRepository = _FakeLibraryRagRepository([
+      _searchResult('Context 1', 'Source 1'),
+      _searchResult('Context 2', 'Source 2'),
+    ]);
+    final container = _container(
+      fakeRepository,
+      _FakeAiService([longAnswer, 'Answer 2']),
+    );
+    final notifier = container.read(askLibraryChatProvider.notifier);
+
+    await notifier.sendMessage('First question');
+    await _flushAsyncEvents();
+    await notifier.sendMessage('Current question');
+    await _flushAsyncEvents();
+
+    final query = fakeRepository.queries.last;
+    expect(query, startsWith('Current question'));
+    expect(query, contains('First question'));
+    expect(query, contains('start '));
+    expect(query.length, lessThan(700));
+  });
+
+  test('a loaded session replaces the history used for follow-ups', () async {
+    final fakeRepository = _FakeLibraryRagRepository([
+      _searchResult('Context 1', 'Source 1'),
+      _searchResult('Context 2', 'Source 2'),
+    ]);
+    final fakeAiService = _FakeAiService(['Other answer', 'Follow-up answer']);
+    final container = _container(fakeRepository, fakeAiService);
+    final notifier = container.read(askLibraryChatProvider.notifier);
+
+    await notifier.sendMessage('Other question');
+    await _flushAsyncEvents();
+    notifier.loadSession(_savedSession());
+
+    final loaded = container.read(askLibraryChatProvider).messages;
+    expect(loaded.last.citations.single.title, 'Saved source');
+
+    await notifier.sendMessage('Follow-up');
+    await _flushAsyncEvents();
+
+    final prompt =
+        fakeAiService.calls.last.map((m) => m['content']).join('\n');
+    expect(prompt, contains('Saved question'));
+    expect(prompt, isNot(contains('Other question')));
+    expect(fakeRepository.queries.last, contains('Saved question'));
+    final session = container.read(askLibrarySessionProvider);
+    expect(session.id, 'saved');
+    expect(session.messages, hasLength(4));
+  });
+
+  test('new chat during retrieval discards the pending request', () async {
+    final gate = Completer<void>();
+    final fakeAiService = _FakeAiService(['Late answer']);
+    final container = _container(
+      _FakeLibraryRagRepository(
+        [_searchResult('Context', 'Source')],
+        gate: gate.future,
+      ),
+      fakeAiService,
+    );
+    final notifier = container.read(askLibraryChatProvider.notifier);
+
+    final pending = notifier.sendMessage('Pending question');
+    await notifier.newChat();
+    gate.complete();
+    await pending;
+    await _flushAsyncEvents();
+
+    expect(fakeAiService.calls, isEmpty);
+    final state = container.read(askLibraryChatProvider);
+    expect(state.messages, isEmpty);
+    expect(state.isStreaming, isFalse);
+    expect(state.error, isNull);
+  });
+
+  test('a pending request does not write into a loaded session', () async {
+    final gate = Completer<void>();
+    final fakeRepository = _FakeLibraryRagRepository(
+      [_searchResult('Context', 'Source')],
+      gate: gate.future,
+    );
+    final fakeAiService = _FakeAiService(['Late answer']);
+    final container = _container(fakeRepository, fakeAiService);
+    final notifier = container.read(askLibraryChatProvider.notifier);
+
+    final pending = notifier.sendMessage('Pending question');
+    notifier.loadSession(_savedSession());
+    gate.complete();
+    await pending;
+    await _flushAsyncEvents();
+
+    expect(fakeAiService.calls, isEmpty);
+    final state = container.read(askLibraryChatProvider);
+    expect(state.isStreaming, isFalse);
+    expect(state.error, isNull);
+    expect(state.messages.map((m) => m.content), [
+      'Saved question',
+      'Saved answer',
+    ]);
+    expect(container.read(askLibrarySessionProvider).messages, hasLength(2));
+  });
 }
+
+ProviderContainer _container(
+  LibraryRagRepository repository,
+  AiService aiService,
+) {
+  final container = ProviderContainer(
+    overrides: [
+      libraryRagRepositoryProvider.overrideWithValue(repository),
+      aiServiceProvider.overrideWithValue(aiService),
+      settingsProvider.overrideWith(_LoadedSettings.new),
+      chatRepositoryProvider.overrideWithValue(_FakeChatRepository()),
+    ],
+  );
+  addTearDown(container.dispose);
+  return container;
+}
+
+ChatSession _savedSession() => ChatSession(
+  id: 'saved',
+  title: 'Saved',
+  createdAt: DateTime.utc(2026),
+  updatedAt: DateTime.utc(2026),
+  messages: const [
+    ChatMessage(role: 'user', content: 'Saved question'),
+    ChatMessage(
+      role: 'assistant',
+      content: 'Saved answer',
+      metadata: {
+        'citations': [
+          {
+            'libraryItemId': 'meeting-9',
+            'title': 'Saved source',
+            'sourceKind': 'meeting',
+            'contentType': 'transcript',
+          },
+        ],
+      },
+    ),
+  ],
+);
 
 Future<void> _flushAsyncEvents() async {
   await Future<void>.delayed(Duration.zero);
@@ -338,13 +488,14 @@ class _FakeAiService extends AiService {
 }
 
 class _FakeLibraryRagRepository extends LibraryRagRepository {
-  _FakeLibraryRagRepository(this._results)
+  _FakeLibraryRagRepository(this._results, {this.gate})
     : super(
         ragService: LibraryRagService(client: FakeLibraryRagClient()),
         metadataStore: _MemoryMetadataStore(),
         documentTextExtractor: (_) async => '',
       );
 
+  final Future<void>? gate;
   final List<LibraryRagSearchResult> _results;
   final List<String> queries = [];
   var _index = 0;
@@ -352,6 +503,7 @@ class _FakeLibraryRagRepository extends LibraryRagRepository {
   @override
   Future<LibraryRagSearchResult> search(String query, {List<int>? sourceIds, int tokenBudget = 3000}) async {
     queries.add(query);
+    await gate;
     return _results[_index++];
   }
 }

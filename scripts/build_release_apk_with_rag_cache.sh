@@ -37,6 +37,13 @@ export JAVA_HOME="$(select_java_home)"
 export PATH="$JAVA_HOME/bin:$PATH"
 printf 'Using JAVA_HOME=%s\n' "$JAVA_HOME"
 
+# Gradle, Kotlin and Cargo at full width exhaust 8 GB of RAM. Set these
+# variables yourself to override the limits.
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+export GRADLE_OPTS="${GRADLE_OPTS:--Dorg.gradle.jvmargs='-Xmx2560m -XX:MaxMetaspaceSize=1g' -Dorg.gradle.workers.max=2 -Dkotlin.compiler.execution.strategy=in-process}"
+
+"$repo_root/scripts/fetch_rag_model.sh"
+
 if "$repo_root/scripts/rag_engine_cache.sh" restore; then
   printf 'Using cached RAG engine artifacts.\n'
 else

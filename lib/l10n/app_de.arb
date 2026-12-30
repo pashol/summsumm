@@ -444,7 +444,7 @@
   "@localAiTitle": {
     "description": "Settings row title for local AI generation"
   },
-  "localAiSubtitleEnabled": "Lokales Gemma 3 1B Modell",
+  "localAiSubtitleEnabled": "Lokales Modell Gemma 4 E2B",
   "@localAiSubtitleEnabled": {
     "description": "Subtitle when local AI is enabled"
   },
@@ -456,6 +456,16 @@
   "askLibraryStaleBanner": "Bibliothek geändert. Antworten könnten aktuelle Änderungen vermissen.",
   "@askLibraryStaleBanner": {
     "description": "Banner shown when library index is stale"
+  },
+
+  "askLibraryUnreadable": "Nicht lesbar und daher nicht durchsuchbar: {titles}",
+  "@askLibraryUnreadable": {
+    "description": "Lists documents whose text could not be extracted",
+    "placeholders": {
+      "titles": {
+        "type": "String"
+      }
+    }
   },
 
   "askLibraryStaleBannerError": "Bibliotheksaktualisierung fehlgeschlagen. Antworten könnten aktuelle Änderungen vermissen.",

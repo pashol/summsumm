@@ -21,6 +21,8 @@ class AppSettings {
   final bool enableRealTimeTranscription;
   final bool onDeviceDiarization;
   final String streamingModelLanguage;
+  /// TinyASR language code for on-device transcription, empty to use Whisper.
+  final String tinyAsrLanguage;
   final bool compressAudioStorage;
   final bool localLibraryChatEnabled;
   final bool showExtractedPdfTextOnly;
@@ -46,6 +48,7 @@ class AppSettings {
     this.enableRealTimeTranscription = false,
     this.onDeviceDiarization = true,
     this.streamingModelLanguage = 'English',
+    this.tinyAsrLanguage = 'de',
     this.compressAudioStorage = false,
     this.localLibraryChatEnabled = false,
     this.showExtractedPdfTextOnly = false,
@@ -73,6 +76,7 @@ class AppSettings {
           enableRealTimeTranscription: false,
           onDeviceDiarization: true,
           streamingModelLanguage: 'English',
+          tinyAsrLanguage: 'de',
           compressAudioStorage: false,
           localLibraryChatEnabled: false,
           showExtractedPdfTextOnly: false,
@@ -99,6 +103,7 @@ class AppSettings {
     bool? enableRealTimeTranscription,
     bool? onDeviceDiarization,
     String? streamingModelLanguage,
+    String? tinyAsrLanguage,
     bool? compressAudioStorage,
     bool? localLibraryChatEnabled,
     bool? showExtractedPdfTextOnly,
@@ -124,6 +129,7 @@ class AppSettings {
         enableRealTimeTranscription: enableRealTimeTranscription ?? this.enableRealTimeTranscription,
         onDeviceDiarization: onDeviceDiarization ?? this.onDeviceDiarization,
         streamingModelLanguage: streamingModelLanguage ?? this.streamingModelLanguage,
+        tinyAsrLanguage: tinyAsrLanguage ?? this.tinyAsrLanguage,
         compressAudioStorage: compressAudioStorage ?? this.compressAudioStorage,
         localLibraryChatEnabled: localLibraryChatEnabled ?? this.localLibraryChatEnabled,
         showExtractedPdfTextOnly:
@@ -151,6 +157,7 @@ class AppSettings {
         'enableRealTimeTranscription': enableRealTimeTranscription,
         'onDeviceDiarization': onDeviceDiarization,
         'streamingModelLanguage': streamingModelLanguage,
+        'tinyAsrLanguage': tinyAsrLanguage,
         'compressAudioStorage': compressAudioStorage,
         'localLibraryChatEnabled': localLibraryChatEnabled,
         'showExtractedPdfTextOnly': showExtractedPdfTextOnly,
@@ -182,6 +189,7 @@ class AppSettings {
             json['enableRealTimeTranscription'] as bool? ?? false,
         onDeviceDiarization: json['onDeviceDiarization'] as bool? ?? true,
         streamingModelLanguage: json['streamingModelLanguage'] as String? ?? 'English',
+        tinyAsrLanguage: json['tinyAsrLanguage'] as String? ?? 'de',
         compressAudioStorage: json['compressAudioStorage'] as bool? ?? false,
         localLibraryChatEnabled: json['localLibraryChatEnabled'] as bool? ?? false,
         showExtractedPdfTextOnly:
@@ -223,6 +231,7 @@ class AppSettings {
         other.localeOverride == localeOverride &&
         other.transcriptionStrategy == transcriptionStrategy &&
         other.onDeviceModelSize == onDeviceModelSize &&
+        other.tinyAsrLanguage == tinyAsrLanguage &&
         other.enableRealTimeTranscription == enableRealTimeTranscription &&
         other.onDeviceDiarization == onDeviceDiarization &&
         other.streamingModelLanguage == streamingModelLanguage &&
@@ -250,6 +259,7 @@ class AppSettings {
         localeOverride,
         transcriptionStrategy,
         onDeviceModelSize,
+        tinyAsrLanguage,
         enableRealTimeTranscription,
         onDeviceDiarization,
         streamingModelLanguage,

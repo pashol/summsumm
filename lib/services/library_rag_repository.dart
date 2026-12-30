@@ -1,19 +1,16 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
-// ignore: implementation_imports
-import 'package:mobile_rag_engine/src/rust/api/document_parser.dart'
-    as doc_parser;
+import 'package:flutter/foundation.dart';
 
 import '../models/library_rag.dart';
 import '../models/meeting.dart';
+import 'document_text_extractor.dart';
 import 'library_rag_metadata_store.dart';
 import 'library_rag_service.dart';
 
-typedef DocumentTextExtractor = Future<String> Function(String path);
-
-Future<String> _defaultDocumentTextExtractor(String path) =>
-    doc_parser.extractTextFromFile(filePath: path);
+String libraryContentHash(String text) =>
+    sha256.convert(utf8.encode(text)).toString();
 
 class LibraryRagRepository {
   final LibraryRagService _ragService;
@@ -27,18 +24,17 @@ class LibraryRagRepository {
   })  : _ragService = ragService,
         _metadataStore = metadataStore,
         _documentTextExtractor =
-            documentTextExtractor ?? _defaultDocumentTextExtractor;
+            documentTextExtractor ?? extractDocumentText;
 
   Future<LibraryIndexEstimate> estimate(List<Meeting> meetings) async {
+    final library = await _readLibrary(meetings);
     var meetingCount = 0;
     var documentCount = 0;
     var totalBytes = 0;
 
-    for (final meeting in meetings) {
-      final text = await _textFor(meeting);
-      if (text.trim().isEmpty) continue;
-      totalBytes += utf8.encode(text).length;
-      if (meeting.type == MeetingType.document) {
+    for (final candidate in library.candidates) {
+      totalBytes += utf8.encode(candidate.text).length;
+      if (candidate.meeting.type == MeetingType.document) {
         documentCount++;
       } else {
         meetingCount++;
@@ -50,6 +46,7 @@ class LibraryRagRepository {
       documentCount: documentCount,
       totalTextBytes: totalBytes,
       estimatedChunks: (totalBytes / 500).ceil(),
+      unreadableTitles: library.unreadableTitles,
     );
   }
 
@@ -68,7 +65,7 @@ class LibraryRagRepository {
           currentTitle: meeting.title,
         ),
       );
-      final text = await _textFor(meeting);
+      final text = await textFor(meeting);
       if (text.trim().isEmpty) continue;
       eligible.add(_IndexCandidate(meeting: meeting, text: text));
     }
@@ -123,31 +120,27 @@ class LibraryRagRepository {
 
   Future<LibraryIndexInspection> inspectIndex(List<Meeting> meetings) async {
     final metadata = await _metadataStore.load();
-    final candidates = await _eligibleCandidates(meetings);
-    final activeIds =
-        candidates.map((candidate) => candidate.meeting.id).toSet();
+    final library = await _readLibrary(meetings);
+    // Metadata alone is not proof: a source can be missing from the engine or
+    // incomplete after an interrupted run.
+    final engineSources = metadata.sources.isEmpty
+        ? const <int, bool>{}
+        : await _ragService.listSources();
     final metadataByItem = {
       for (final source in metadata.sources) source.libraryItemId: source,
     };
 
-    final indexedItems = metadata.sources.length;
     var staleItems = 0;
-
-    for (final candidate in candidates) {
+    for (final candidate in library.candidates) {
       final source = metadataByItem[candidate.meeting.id];
-      if (source == null) {
-        staleItems++;
-        continue;
-      }
-      if (source.contentHash != _hash(candidate.text)) {
+      if (source == null ||
+          engineSources[source.ragSourceId] != true ||
+          source.contentHash != libraryContentHash(candidate.text)) {
         staleItems++;
       }
     }
-
     for (final source in metadata.sources) {
-      if (!activeIds.contains(source.libraryItemId)) {
-        staleItems++;
-      }
+      if (!library.contains(source.libraryItemId)) staleItems++;
     }
 
     final status = metadata.sources.isEmpty
@@ -158,12 +151,15 @@ class LibraryRagRepository {
 
     return LibraryIndexInspection(
       status: status,
-      eligibleItems: candidates.length,
-      indexedItems: indexedItems,
+      eligibleItems: library.candidates.length,
+      indexedItems: metadata.sources.length,
       staleItems: staleItems,
+      unreadableTitles: library.unreadableTitles,
     );
   }
 
+  /// Brings the engine in line with [meetings]. Items that fail are counted in
+  /// [LibraryIndexProgress.failedItems] and left for the next sync.
   Future<LibraryRagMetadata> syncLibrary(
     List<Meeting> meetings, {
     void Function(LibraryIndexProgress progress)? onProgress,
@@ -172,83 +168,114 @@ class LibraryRagRepository {
     final previousByItem = {
       for (final source in previous.sources) source.libraryItemId: source,
     };
-    final candidates = await _eligibleCandidates(meetings);
-    final activeIds =
-        candidates.map((candidate) => candidate.meeting.id).toSet();
-    final nextSources = <IndexedLibrarySource>[];
+    final library = await _readLibrary(meetings);
+    final hashByItem = {
+      for (final candidate in library.candidates)
+        candidate.meeting.id: libraryContentHash(candidate.text),
+    };
+    final engineSources = await _ragService.listSources();
     var failed = 0;
     var processed = 0;
 
-    for (final source in previous.sources) {
-      if (!activeIds.contains(source.libraryItemId)) {
-        try {
-          await _ragService.removeSource(source.ragSourceId);
-        } catch (_) {
-          failed++;
-          nextSources.add(source);
-        }
+    final removed = <int>{};
+    final notRemoved = <int>{};
+    Future<void> remove(int id) async {
+      try {
+        await _ragService.removeSource(id);
+        removed.add(id);
+      } catch (_) {
+        failed++;
+        notRemoved.add(id);
       }
     }
 
-    for (final candidate in candidates) {
+    // The engine stores identical text once, so several items can share a
+    // source. If any of them no longer matches, the source is dropped and the
+    // remaining items are added again, which also renews its metadata.
+    final obsolete = <int>{
+      for (final source in previous.sources)
+        if (!library.unreadableIds.contains(source.libraryItemId) &&
+            source.contentHash != hashByItem[source.libraryItemId])
+          source.ragSourceId,
+      // Left behind by a run that was interrupted.
+      for (final entry in engineSources.entries)
+        if (!entry.value) entry.key,
+    };
+    // Remove everything before adding, otherwise a new item could be matched
+    // to a source that is about to go.
+    for (final id in obsolete) {
+      if (engineSources.containsKey(id)) await remove(id);
+    }
+
+    bool isIntact(IndexedLibrarySource source) =>
+        engineSources.containsKey(source.ragSourceId) &&
+        !obsolete.contains(source.ragSourceId);
+
+    final nextSources = <IndexedLibrarySource>[
+      for (final source in previous.sources)
+        if (!hashByItem.containsKey(source.libraryItemId) &&
+            (notRemoved.contains(source.ragSourceId) || isIntact(source)))
+          source,
+    ];
+
+    for (final candidate in library.candidates) {
       onProgress?.call(
         LibraryIndexProgress(
           indexedItems: processed,
-          totalItems: candidates.length,
+          totalItems: library.candidates.length,
           failedItems: failed,
           currentTitle: candidate.meeting.title,
         ),
       );
+      processed++;
 
-      final previousSource = previousByItem[candidate.meeting.id];
-      final nextHash = _hash(candidate.text);
-      if (previousSource != null && previousSource.contentHash == nextHash) {
+      final source = previousByItem[candidate.meeting.id];
+      if (source != null && notRemoved.contains(source.ragSourceId)) {
+        nextSources.add(source);
+        continue;
+      }
+      if (source != null && isIntact(source)) {
         nextSources.add(
           IndexedLibrarySource(
-            libraryItemId: previousSource.libraryItemId,
-            ragSourceId: previousSource.ragSourceId,
-            sourceKind: previousSource.sourceKind,
-            contentType: previousSource.contentType,
+            libraryItemId: source.libraryItemId,
+            ragSourceId: source.ragSourceId,
+            sourceKind: source.sourceKind,
+            contentType: source.contentType,
             title: candidate.meeting.title,
-            contentHash: previousSource.contentHash,
+            contentHash: source.contentHash,
             contentLength: candidate.text.length,
-            indexedAt: previousSource.indexedAt,
+            indexedAt: source.indexedAt,
           ),
         );
-        processed++;
         continue;
       }
 
-      var oldSourceRemoved = previousSource == null;
-      if (previousSource != null) {
-        try {
-          await _ragService.removeSource(previousSource.ragSourceId);
-          oldSourceRemoved = true;
-        } catch (_) {
-          failed++;
-          nextSources.add(previousSource);
-        }
-      }
-
-      if (oldSourceRemoved) {
-        try {
-          final ragSourceId = await _ragService.addSource(
+      try {
+        final ragSourceId = await _ragService.addSource(
+          text: candidate.text,
+          title: candidate.meeting.title,
+          metadataJson: _metadataJson(candidate.meeting),
+        );
+        nextSources.add(
+          _createIndexedSource(
+            meeting: candidate.meeting,
             text: candidate.text,
-            title: candidate.meeting.title,
-            metadataJson: _metadataJson(candidate.meeting),
-          );
-          nextSources.add(
-            _createIndexedSource(
-              meeting: candidate.meeting,
-              text: candidate.text,
-              ragSourceId: ragSourceId,
-            ),
-          );
-        } catch (_) {
-          failed++;
-        }
+            ragSourceId: ragSourceId,
+          ),
+        );
+      } catch (_) {
+        failed++;
       }
-      processed++;
+    }
+
+    // Sources nobody refers to would still show up in search results.
+    final referenced = {for (final source in nextSources) source.ragSourceId};
+    for (final id in engineSources.keys) {
+      if (!referenced.contains(id) &&
+          !removed.contains(id) &&
+          !notRemoved.contains(id)) {
+        await remove(id);
+      }
     }
 
     final metadata = LibraryRagMetadata(sources: nextSources);
@@ -256,32 +283,40 @@ class LibraryRagRepository {
     onProgress?.call(
       LibraryIndexProgress(
         indexedItems: processed,
-        totalItems: candidates.length,
+        totalItems: library.candidates.length,
         failedItems: failed,
       ),
     );
     return metadata;
   }
 
-  Future<List<_IndexCandidate>> _eligibleCandidates(
-    List<Meeting> meetings,
-  ) async {
-    final eligible = <_IndexCandidate>[];
+  Future<_LibraryContent> _readLibrary(List<Meeting> meetings) async {
+    final candidates = <_IndexCandidate>[];
+    final unreadable = <Meeting>[];
     for (final meeting in meetings) {
-      final text = await _textFor(meeting);
-      if (text.trim().isEmpty) continue;
-      eligible.add(_IndexCandidate(meeting: meeting, text: text));
+      // An engine that does not start is a general failure, not a bad file.
+      if (_needsExtraction(meeting)) await _ragService.initialize();
+      try {
+        final text = await textFor(meeting);
+        if (text.trim().isEmpty) continue;
+        candidates.add(_IndexCandidate(meeting: meeting, text: text));
+      } catch (e) {
+        debugPrint('Could not read document ${meeting.id}: $e');
+        unreadable.add(meeting);
+      }
     }
-    return eligible;
+    return _LibraryContent(candidates: candidates, unreadable: unreadable);
   }
 
-  Future<String> _textFor(Meeting meeting) async {
-    if (meeting.type == MeetingType.document) {
-      final cachedText = meeting.transcript;
-      if (cachedText != null && cachedText.trim().isNotEmpty) {
-        return cachedText;
-      }
-      if (meeting.audioPath.isEmpty) return '';
+  bool _needsExtraction(Meeting meeting) =>
+      meeting.type == MeetingType.document &&
+      (meeting.transcript ?? '').trim().isEmpty &&
+      meeting.audioPath.isNotEmpty;
+
+  /// Plain text of a library item; extracts it on device for documents
+  /// without cached text.
+  Future<String> textFor(Meeting meeting) async {
+    if (_needsExtraction(meeting)) {
       await _ragService.initialize();
       return _documentTextExtractor(meeting.audioPath);
     }
@@ -305,7 +340,7 @@ class LibraryRagRepository {
       sourceKind: sourceKind,
       contentType: contentType,
       title: meeting.title,
-      contentHash: _hash(text),
+      contentHash: libraryContentHash(text),
       contentLength: text.length,
       indexedAt: DateTime.now().toUtc(),
     );
@@ -326,8 +361,6 @@ class LibraryRagRepository {
       'createdAt': meeting.createdAt.toUtc().toIso8601String(),
     });
   }
-
-  String _hash(String text) => sha256.convert(utf8.encode(text)).toString();
 }
 
 class _IndexCandidate {
@@ -335,4 +368,20 @@ class _IndexCandidate {
   final String text;
 
   const _IndexCandidate({required this.meeting, required this.text});
+}
+
+class _LibraryContent {
+  final List<_IndexCandidate> candidates;
+  final List<Meeting> unreadable;
+
+  const _LibraryContent({required this.candidates, required this.unreadable});
+
+  Set<String> get unreadableIds => {for (final item in unreadable) item.id};
+
+  List<String> get unreadableTitles =>
+      [for (final item in unreadable) item.title];
+
+  bool contains(String id) =>
+      candidates.any((candidate) => candidate.meeting.id == id) ||
+      unreadable.any((item) => item.id == id);
 }

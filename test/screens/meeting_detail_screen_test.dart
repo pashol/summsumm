@@ -1,11 +1,9 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 import 'package:summsumm/l10n/app_localizations.dart';
 import 'package:summsumm/models/app_settings.dart';
 import 'package:summsumm/models/custom_prompt.dart';
@@ -14,9 +12,8 @@ import 'package:summsumm/models/summary_style.dart';
 import 'package:summsumm/providers/meeting_library_provider.dart';
 import 'package:summsumm/providers/settings_provider.dart';
 import 'package:summsumm/screens/meeting_detail_screen.dart';
+import 'package:pdfrx/pdfrx.dart' show PdfViewer;
 import 'package:syncfusion_flutter_pdf/pdf.dart';
-import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
-import 'package:syncfusion_pdfviewer_platform_interface/pdfviewer_platform_interface.dart';
 
 class _LoadedMeetings extends MeetingLibraryNotifier {
   @override
@@ -73,56 +70,6 @@ class _PdfViewerSettings extends Settings {
       );
 }
 
-class _FakePdfViewerPlatform extends PdfViewerPlatform
-    with MockPlatformInterfaceMixin {
-  Uint8List _rgbaPixels(int width, int height) {
-    final pixels = Uint8List(width * height * 4);
-    for (var i = 0; i < width * height; i++) {
-      final offset = i * 4;
-      pixels[offset] = 0xF5;
-      pixels[offset + 1] = 0xF5;
-      pixels[offset + 2] = 0xF5;
-      pixels[offset + 3] = 0xFF;
-    }
-    return pixels;
-  }
-
-  @override
-  Future<String?> loadPdfFromFile(
-    String path,
-    String documentID, [
-    String? password,
-  ]) async => '1';
-
-  @override
-  Future<List?> getPagesHeight(String documentID) async => [1000.0];
-
-  @override
-  Future<List?> getPagesWidth(String documentID) async => [800.0];
-
-  @override
-  Future<Uint8List?> getPage(
-    int pageNumber,
-    int width,
-    int height,
-    String documentID,
-  ) async => _rgbaPixels(width, height);
-
-  @override
-  Future<Uint8List?> getTileImage(
-    int pageNumber,
-    double scale,
-    double x,
-    double y,
-    double width,
-    double height,
-    String documentID,
-  ) async => _rgbaPixels(width.ceil(), height.ceil());
-
-  @override
-  Future<void> closeDocument(String documentID) async {}
-}
-
 final _meetingWithTranscript = Meeting(
   id: 'meeting-1',
   createdAt: DateTime.utc(2026, 4, 20, 10),
@@ -153,7 +100,7 @@ final _documentWithContent = Meeting(
   rawTranscript: 'Extracted document text.',
 );
 
-Future<Meeting> _documentWithPdfFile(WidgetTester tester) async {
+Future<String> _writePdfFile() async {
   final dir = await Directory.systemTemp.createTemp('meeting-detail-test-');
   final file = File(p.join(dir.path, 'report.pdf'));
   final document = PdfDocument();
@@ -163,30 +110,28 @@ Future<Meeting> _documentWithPdfFile(WidgetTester tester) async {
   } finally {
     document.dispose();
   }
+  return file.path;
+}
+
+Future<Meeting> _documentWithPdfFile(
+  WidgetTester tester, {
+  String? rawTranscript = 'Extracted document text.',
+}) async {
+  // Real file access never completes in the fake async zone of testWidgets.
+  final path = (await tester.runAsync(_writePdfFile))!;
   return Meeting(
     id: 'document-1',
     createdAt: DateTime.utc(2026, 4, 21, 10),
     durationSec: 0,
-    audioPath: file.path,
+    audioPath: path,
     title: 'Report',
     status: MeetingStatus.recorded,
     type: MeetingType.document,
-    rawTranscript: 'Extracted document text.',
+    rawTranscript: rawTranscript,
   );
 }
 
 void main() {
-  late PdfViewerPlatform originalPdfViewerPlatform;
-
-  setUpAll(() {
-    originalPdfViewerPlatform = PdfViewerPlatform.instance;
-    PdfViewerPlatform.instance = _FakePdfViewerPlatform();
-  });
-
-  tearDownAll(() {
-    PdfViewerPlatform.instance = originalPdfViewerPlatform;
-  });
-
   testWidgets('transcript tab uses a floating re-transcribe button',
       (tester) async {
     await tester.pumpWidget(
@@ -444,11 +389,42 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.byType(SfPdfViewer), findsOneWidget);
+    expect(find.byType(PdfViewer), findsOneWidget);
     expect(find.text('Extracted document text.'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    // Let the viewer's own timers run out.
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('PDF content tab shows the PDF without extracted text', (tester) async {
+    final document = await _documentWithPdfFile(tester, rawTranscript: null);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          meetingLibraryProvider.overrideWith(
+            () => _LoadedCustomDocument(document),
+          ),
+          archivedMeetingsProvider.overrideWith(_NoArchivedMeetings.new),
+          settingsProvider.overrideWith(() => _PdfViewerSettings()),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MeetingDetailScreen(meetingId: 'document-1', initialTabIndex: 1),
+        ),
+      ),
+    );
+
     await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(PdfViewer), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Let the viewer's own timers run out.
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('PDF content tab can show extracted text only', (tester) async {
@@ -477,7 +453,7 @@ void main() {
     await tester.tap(find.text('Content'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(SfPdfViewer), findsNothing);
+    expect(find.byType(PdfViewer), findsNothing);
     expect(find.text('Extracted document text.'), findsOneWidget);
   });
 

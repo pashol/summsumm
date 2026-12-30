@@ -9,6 +9,8 @@ import 'package:summsumm/providers/meeting_repository_provider.dart';
 import 'package:summsumm/providers/real_time_transcription_provider.dart';
 import 'package:summsumm/providers/recording_provider.dart';
 import 'package:summsumm/providers/settings_provider.dart';
+import 'package:summsumm/services/live_transcriber.dart';
+import 'package:summsumm/services/tinyasr/tinyasr_support.dart';
 
 class RecordingScreen extends ConsumerStatefulWidget {
   const RecordingScreen({super.key});
@@ -25,6 +27,8 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
   Timer? _timer;
   bool _liveTranscriptionEnabled = false;
   final List<String> _liveTranscriptSegments = [];
+  String _livePartial = '';
+  LiveTranscriber? _liveTranscriber;
   StreamSubscription<TranscriptSegment>? _transcriptSubscription;
   StreamSubscription<Uint8List>? _audioSubscription;
 
@@ -63,7 +67,8 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
             if (_liveTranscriptionEnabled) ...[
               const SizedBox(height: 12),
               _buildLiveIndicator(),
-              if (_liveTranscriptSegments.isNotEmpty) ...[
+              if (_liveTranscriptSegments.isNotEmpty ||
+                  _livePartial.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Container(
                   constraints: BoxConstraints(
@@ -75,8 +80,11 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: SingleChildScrollView(
+                    reverse: true,
                     child: Text(
-                      _liveTranscriptSegments.join(' '),
+                      [..._liveTranscriptSegments, _livePartial]
+                          .join(' ')
+                          .trim(),
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
@@ -175,20 +183,29 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
 
   Future<bool> _startLiveTranscription() async {
     final settings = ref.read(settingsProvider);
-    final service = ref.read(realTimeTranscriptionServiceProvider);
+    final useTinyAsr = tinyAsrSupported && settings.tinyAsrLanguage.isNotEmpty;
+    final LiveTranscriber service = useTinyAsr
+        ? ref.read(tinyAsrLiveTranscriberProvider)
+        : ref.read(realTimeTranscriptionServiceProvider);
     final recordingService = ref.read(recordingServiceProvider);
     final l10n = AppLocalizations.of(context)!;
 
     try {
       await service.start(
-        language: settings.streamingModelLanguage,
+        language: useTinyAsr
+            ? settings.tinyAsrLanguage
+            : settings.streamingModelLanguage,
       );
+      _liveTranscriber = service;
 
       _transcriptSubscription = service.transcriptStream.listen((segment) {
         if (mounted) {
           setState(() {
             if (segment.isFinal) {
               _liveTranscriptSegments.add(segment.text);
+              _livePartial = '';
+            } else {
+              _livePartial = segment.text;
             }
           });
         }
@@ -251,8 +268,7 @@ class _RecordingScreenState extends ConsumerState<RecordingScreen> {
       _transcriptSubscription = null;
       await _audioSubscription?.cancel();
       _audioSubscription = null;
-      final service = ref.read(realTimeTranscriptionServiceProvider);
-      liveTranscript = await service.stop();
+      liveTranscript = await _liveTranscriber?.stop();
       setState(() {
         _liveTranscriptionEnabled = false;
       });

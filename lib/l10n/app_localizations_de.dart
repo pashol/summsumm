@@ -800,7 +800,7 @@ class AppLocalizationsDe extends AppLocalizations {
   String get localAiTitle => 'Lokale KI';
 
   @override
-  String get localAiSubtitleEnabled => 'Lokales Gemma 3 1B Modell';
+  String get localAiSubtitleEnabled => 'Lokales Modell Gemma 4 E2B';
 
   @override
   String get localAiSubtitleDisabled => 'Deaktiviert — Cloud-KI';
@@ -837,6 +837,11 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get askLibraryStaleBanner =>
       'Bibliothek geändert. Antworten könnten aktuelle Änderungen vermissen.';
+
+  @override
+  String askLibraryUnreadable(String titles) {
+    return 'Nicht lesbar und daher nicht durchsuchbar: $titles';
+  }
 
   @override
   String get askLibraryStaleBannerError =>

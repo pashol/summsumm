@@ -43,12 +43,13 @@ dependencies:
   synchronized: ^3.1.0
   encrypt: ^5.0.3
   collection: ^1.19.0
+  ffi: ^2.1.0
   crypto: ^3.0.7
   mobile_rag_engine: ^0.17.0
   flutter_gemma: ^0.14.0
   package_info_plus: ^8.3.1
   url_launcher: ^6.3.2
-  syncfusion_flutter_pdfviewer: 33.1.49
+  pdfrx: ^2.4.7
 
 dev_dependencies:
   flutter_test:
@@ -64,10 +65,13 @@ dev_dependencies:
 
 dependency_overrides:
   flutter_rust_bridge: 2.11.1
+  # See SUMMSUMM_CHANGES.md there.
+  rag_engine_flutter:
+    path: third_party/rag_engine_flutter
 
 flutter:
   uses-material-design: true
   generate: true
   assets:
-    - assets/rag/model.onnx
-    - assets/rag/tokenizer.json
+    - assets/rag/e5-small-int8.onnx
+    - assets/rag/e5-small-tokenizer.json

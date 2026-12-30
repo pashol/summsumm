@@ -36,4 +36,17 @@ void main() {
 
     expect(recoverStaleTranscription(active), same(active));
   });
+
+  test('after an app restart even a concrete status is stale', () {
+    final recovered = recoverStaleTranscription(
+      meeting(
+        status: MeetingStatus.transcribing,
+        transcriptionStatus: 'Identifying speakers…',
+      ),
+      appRestarted: true,
+    );
+
+    expect(recovered.status, MeetingStatus.failed);
+    expect(recovered.transcriptionStatus, isNull);
+  });
 }

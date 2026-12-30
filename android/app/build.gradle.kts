@@ -33,14 +33,26 @@ val stageSherpaOnnxRuntimeJniLibs by tasks.registering(Copy::class) {
     from("$pubCacheDir/hosted/pub.dev/sherpa_onnx_android_arm64-$sherpaOnnxAndroidVersion/android/src/main/jniLibs/arm64-v8a/libonnxruntime.so") {
         into("arm64-v8a")
     }
-    from("$pubCacheDir/hosted/pub.dev/sherpa_onnx_android_armeabi-$sherpaOnnxAndroidVersion/android/src/main/jniLibs/armeabi-v7a/libonnxruntime.so") {
-        into("armeabi-v7a")
-    }
     into(sherpaOnnxRuntimeJniLibsDir)
 }
 
 tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }.configureEach {
     dependsOn(stageSherpaOnnxRuntimeJniLibs)
+}
+
+val tinyAsrJniLibsDir = layout.buildDirectory.dir("generated/tinyAsrJniLibs")
+
+// Needs Rust with the aarch64-linux-android target.
+val buildTinyAsr by tasks.registering(Exec::class) {
+    commandLine(
+        "bash",
+        rootProject.file("../scripts/build_tinyasr.sh").path,
+        tinyAsrJniLibsDir.get().asFile.path,
+    )
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(buildTinyAsr)
 }
 
 android {
@@ -55,7 +67,7 @@ android {
         versionName = "1.0.0"
         multiDexEnabled = true
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            abiFilters += listOf("arm64-v8a")
         }
     }
 
@@ -71,13 +83,16 @@ android {
     packaging {
         jniLibs {
             pickFirsts += "lib/arm64-v8a/libonnxruntime.so"
-            pickFirsts += "lib/armeabi-v7a/libonnxruntime.so"
+            // The app is arm64 only. abiFilters alone doesn't keep the plugins'
+            // libraries for other ABIs out of the APK.
+            excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
         }
     }
 
     sourceSets {
         getByName("main") {
             jniLibs.srcDir(sherpaOnnxRuntimeJniLibsDir)
+            jniLibs.srcDir(tinyAsrJniLibsDir)
         }
     }
 
@@ -118,5 +133,5 @@ dependencies {
 }
 
 tasks.named("preBuild") {
-    dependsOn(stageSherpaOnnxRuntimeJniLibs)
+    dependsOn(stageSherpaOnnxRuntimeJniLibs, buildTinyAsr)
 }

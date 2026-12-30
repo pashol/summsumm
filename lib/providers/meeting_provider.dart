@@ -1,6 +1,7 @@
 import 'dart:io' as io;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:summsumm/services/speaker_alignment.dart';
 import 'package:summsumm/models/meeting.dart';
 import 'package:summsumm/models/summary_style.dart';
 import 'package:summsumm/providers/meeting_library_provider.dart';
@@ -119,6 +120,7 @@ class MeetingNotifier extends FamilyNotifier<Meeting, String> {
     required String transcript,
     required OnDeviceTranscriptionService service,
     required dynamic repository,
+    List<TranscriptWord> words = const [],
   }) async {
     state = state.copyWith(
       status: MeetingStatus.transcribing,
@@ -130,7 +132,9 @@ class MeetingNotifier extends FamilyNotifier<Meeting, String> {
 
     try {
       final segments = await service.diarizeFile(meeting.audioPath);
-      final aligned = _alignTranscriptToSegments(transcript, segments);
+      final aligned = words.isNotEmpty && segments.isNotEmpty
+          ? alignWordsToSpeakers(words, segments)
+          : _alignTranscriptToSegments(transcript, segments);
       state = state.copyWith(
         speakerSegments: aligned,
         status: MeetingStatus.transcribed,
@@ -413,7 +417,8 @@ class MeetingNotifier extends FamilyNotifier<Meeting, String> {
       ref.read(meetingLibraryProvider.notifier).refresh();
 
       await service
-          .initialize(settings.onDeviceModelSize)
+          .initialize(settings.onDeviceModelSize,
+              tinyAsrLanguage: settings.tinyAsrLanguage)
           .timeout(const Duration(minutes: 3));
 
       // Transcribe
@@ -464,6 +469,7 @@ class MeetingNotifier extends FamilyNotifier<Meeting, String> {
         await _applyOnDeviceDiarization(
           meeting: meeting,
           transcript: transcript,
+          words: service.words,
           service: service,
           repository: repository,
         );

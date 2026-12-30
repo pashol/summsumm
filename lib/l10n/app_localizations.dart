@@ -1547,7 +1547,7 @@ abstract class AppLocalizations {
   /// Subtitle when local AI is enabled
   ///
   /// In en, this message translates to:
-  /// **'Using local Gemma 3 1B model'**
+  /// **'Using local Gemma 4 E2B model'**
   String get localAiSubtitleEnabled;
 
   /// Subtitle when local AI is disabled
@@ -1615,6 +1615,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Library changed. Answers may miss recent updates.'**
   String get askLibraryStaleBanner;
+
+  /// Lists documents whose text could not be extracted
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read, not searchable: {titles}'**
+  String askLibraryUnreadable(String titles);
 
   /// Banner shown when library update failed
   ///

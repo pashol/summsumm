@@ -4,7 +4,6 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import '../models/chat_session.dart';
 import '../providers/ask_library_chat_provider.dart';
 import '../providers/ask_library_chat_history_provider.dart';
-import '../providers/ask_library_session_provider.dart';
 
 class ChatHistoryDrawer extends ConsumerWidget {
   const ChatHistoryDrawer({super.key});
@@ -92,7 +91,7 @@ class _ChatListItem extends ConsumerWidget {
       child: ListTile(
         title: Text(session.title),
         onTap: () {
-          ref.read(askLibrarySessionProvider.notifier).loadSession(session);
+          ref.read(askLibraryChatProvider.notifier).loadSession(session);
           Navigator.pop(context);
         },
         onLongPress: () => _showActionsBottomSheet(context, ref),

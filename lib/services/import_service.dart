@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:mobile_rag_engine/mobile_rag_engine.dart' as rag;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:summsumm/models/meeting.dart';
+import 'package:summsumm/services/document_text_extractor.dart';
 import 'package:summsumm/services/meeting_repository.dart';
+import 'package:summsumm/services/rag_engine_setup.dart';
 import 'package:uuid/uuid.dart';
 
-typedef DocumentTextExtractor = Future<String> Function(String path);
 typedef ImportedDocumentUpdated = FutureOr<void> Function(Meeting meeting);
 
 String _normalizeDocumentText(String text) {
@@ -25,16 +26,8 @@ String _normalizeDocumentText(String text) {
 }
 
 Future<String> _extractDocumentText(String path) async {
-  if (!rag.MobileRag.isInitialized) {
-    await rag.MobileRag.initialize(
-      tokenizerAsset: 'assets/rag/tokenizer.json',
-      modelAsset: 'assets/rag/model.onnx',
-      databaseName: 'library_rag.sqlite',
-      threadLevel: rag.ThreadUseLevel.medium,
-      deferIndexWarmup: true,
-    );
-  }
-  return rag.extractTextFromFile(filePath: path);
+  await ensureRagEngineInitialized();
+  return extractDocumentText(path);
 }
 
 class ImportService {
@@ -144,12 +137,16 @@ class ImportService {
       final documentText = _normalizeDocumentText(
         await _documentTextExtractor(meeting.audioPath),
       );
-      if (documentText.trim().isEmpty) return;
+      if (documentText.trim().isEmpty) {
+        debugPrint('No text found in document ${meeting.id}');
+        return;
+      }
 
       final updated = meeting.copyWith(rawTranscript: documentText);
       await _repository.save(updated);
       await _onDocumentUpdated?.call(updated);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Text extraction failed for ${meeting.id}: $e');
       // Keep the imported PDF in the library even if local text extraction fails.
     }
   }

@@ -34,11 +34,15 @@ class LibraryRagSetupState {
   final LibraryIndexProgress? progress;
   final String? error;
 
+  /// Documents that were skipped because their text could not be extracted.
+  final List<String> unreadableTitles;
+
   const LibraryRagSetupState({
     this.readiness = LibraryRagReadiness.disabled,
     this.estimate,
     this.progress,
     this.error,
+    this.unreadableTitles = const [],
   });
 
   LibraryRagSetupState copyWith({
@@ -46,6 +50,7 @@ class LibraryRagSetupState {
     LibraryIndexEstimate? estimate,
     LibraryIndexProgress? progress,
     String? error,
+    List<String>? unreadableTitles,
     bool clearError = false,
   }) {
     return LibraryRagSetupState(
@@ -53,6 +58,7 @@ class LibraryRagSetupState {
       estimate: estimate ?? this.estimate,
       progress: progress ?? this.progress,
       error: clearError ? null : error ?? this.error,
+      unreadableTitles: unreadableTitles ?? this.unreadableTitles,
     );
   }
 }
@@ -79,7 +85,11 @@ class LibraryRagSetupNotifier extends Notifier<LibraryRagSetupState> {
       final estimate = await ref
           .read(libraryRagRepositoryProvider)
           .estimate(library);
-      state = state.copyWith(estimate: estimate, clearError: true);
+      state = state.copyWith(
+        estimate: estimate,
+        unreadableTitles: estimate.unreadableTitles,
+        clearError: true,
+      );
     } catch (e, st) {
       debugPrint('loadEstimate failed: $e\n$st');
       state = state.copyWith(
@@ -115,23 +125,9 @@ class LibraryRagSetupNotifier extends Notifier<LibraryRagSetupState> {
       final inspection = await ref
           .read(libraryRagRepositoryProvider)
           .inspectIndex(library);
-      if (inspection.status == LibraryIndexInspectionStatus.notIndexed) {
-        state = state.copyWith(
-          readiness: LibraryRagReadiness.enabledNotIndexed,
-          clearError: true,
-        );
-        await loadEstimate();
-        return;
-      }
-      state = state.copyWith(
-        readiness: switch (inspection.status) {
-          LibraryIndexInspectionStatus.notIndexed =>
-            LibraryRagReadiness.enabledNotIndexed,
-          LibraryIndexInspectionStatus.ready => LibraryRagReadiness.ready,
-          LibraryIndexInspectionStatus.stale => LibraryRagReadiness.stale,
-        },
-        clearError: true,
-      );
+      // A sync started meanwhile determines the readiness itself.
+      if (state.readiness == LibraryRagReadiness.indexing) return;
+      await _applyInspection(inspection);
     } catch (e, st) {
       debugPrint('refreshReadiness failed: $e\n$st');
       state = state.copyWith(
@@ -141,27 +137,52 @@ class LibraryRagSetupNotifier extends Notifier<LibraryRagSetupState> {
     }
   }
 
+  Future<void> _applyInspection(LibraryIndexInspection inspection) async {
+    state = state.copyWith(
+      readiness: switch (inspection.status) {
+        LibraryIndexInspectionStatus.notIndexed =>
+          LibraryRagReadiness.enabledNotIndexed,
+        LibraryIndexInspectionStatus.ready => LibraryRagReadiness.ready,
+        LibraryIndexInspectionStatus.stale => LibraryRagReadiness.stale,
+      },
+      unreadableTitles: inspection.unreadableTitles,
+      clearError: true,
+    );
+    if (inspection.status == LibraryIndexInspectionStatus.notIndexed) {
+      await loadEstimate();
+    }
+  }
+
   Future<void> updateIndex() async {
     await _performSync(preserveStaleOnError: true);
   }
 
   Future<void> _performSync({required bool preserveStaleOnError}) async {
+    if (state.readiness == LibraryRagReadiness.indexing) return;
     final previousReadiness = state.readiness;
-    final library = await _currentLibrary();
     state = state.copyWith(
       readiness: LibraryRagReadiness.indexing,
       clearError: true,
     );
     try {
-      await ref
-          .read(libraryRagRepositoryProvider)
-          .syncLibrary(
-            library,
-            onProgress: (progress) {
-              state = state.copyWith(progress: progress);
-            },
-          );
-      state = state.copyWith(readiness: LibraryRagReadiness.ready);
+      final library = await _currentLibrary();
+      final repository = ref.read(libraryRagRepositoryProvider);
+      var failedItems = 0;
+      await repository.syncLibrary(
+        library,
+        onProgress: (progress) {
+          failedItems = progress.failedItems;
+          state = state.copyWith(progress: progress);
+        },
+      );
+      await _applyInspection(
+        await repository.inspectIndex(await _currentLibrary()),
+      );
+      if (failedItems > 0) {
+        state = state.copyWith(
+          error: '$failedItems items could not be updated. Please try again.',
+        );
+      }
     } catch (e, st) {
       debugPrint('updateIndex failed: $e\n$st');
       state = state.copyWith(
