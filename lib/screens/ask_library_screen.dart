@@ -110,7 +110,7 @@ class _AskLibraryScreenState extends ConsumerState<AskLibraryScreen> {
           text: setup.error ?? 'Local library chat failed.',
           buttonText: 'Retry',
           onPressed: () =>
-              ref.read(libraryRagSetupProvider.notifier).loadEstimate(),
+              ref.read(libraryRagSetupProvider.notifier).refreshReadiness(),
         ),
         LibraryRagReadiness.ready || LibraryRagReadiness.stale => _ChatView(
           chat: chat,
@@ -119,6 +119,7 @@ class _AskLibraryScreenState extends ConsumerState<AskLibraryScreen> {
           scrollController: _scrollController,
           isStale: setup.readiness == LibraryRagReadiness.stale,
           staleError: setup.error,
+          unreadableTitles: setup.unreadableTitles,
           onUpdateIndex: () =>
               ref.read(libraryRagSetupProvider.notifier).updateIndex(),
           onSend: _send,
@@ -203,6 +204,14 @@ class _EstimateView extends ConsumerWidget {
                   : 'Index ${estimate.meetingCount} meetings and ${estimate.documentCount} documents. Estimated chunks: ${estimate.estimatedChunks}.',
               textAlign: TextAlign.center,
             ),
+            if (setup.unreadableTitles.isNotEmpty)
+              _UnreadableNotice(setup.unreadableTitles),
+            if (setup.error != null)
+              Text(
+                setup.error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             const SizedBox(height: 16),
             FilledButton(
               onPressed: estimate?.hasEligibleContent == true
@@ -214,6 +223,25 @@ class _EstimateView extends ConsumerWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _UnreadableNotice extends StatelessWidget {
+  final List<String> titles;
+
+  const _UnreadableNotice(this.titles);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Text(
+        AppLocalizations.of(context)!.askLibraryUnreadable(titles.join(', ')),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodySmall,
       ),
     );
   }
@@ -262,6 +290,7 @@ class _ChatView extends StatelessWidget {
   final ScrollController scrollController;
   final bool isStale;
   final String? staleError;
+  final List<String> unreadableTitles;
   final VoidCallback onUpdateIndex;
   final VoidCallback onSend;
   final ValueChanged<LibraryCitation> onCitationTap;
@@ -273,6 +302,7 @@ class _ChatView extends StatelessWidget {
     required this.scrollController,
     required this.isStale,
     required this.staleError,
+    required this.unreadableTitles,
     required this.onUpdateIndex,
     required this.onSend,
     required this.onCitationTap,
@@ -287,7 +317,7 @@ class _ChatView extends StatelessWidget {
         _DisplayMessage(
           role: msg.role,
           content: msg.content,
-          citations: _citationsFromMetadata(msg.metadata),
+          citations: citationsFromMetadata(msg.metadata),
         ),
       );
     }
@@ -311,16 +341,6 @@ class _ChatView extends StatelessWidget {
     return messages;
   }
 
-  List<LibraryCitation> _citationsFromMetadata(Map<String, dynamic>? metadata) {
-    final rawCitations = metadata?['citations'];
-    if (rawCitations is! List) return const [];
-
-    return rawCitations
-        .whereType<Map<String, dynamic>>()
-        .map((citation) => LibraryCitation.fromJson(citation))
-        .toList();
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -341,6 +361,7 @@ class _ChatView extends StatelessWidget {
               ),
             ],
           ),
+        if (unreadableTitles.isNotEmpty) _UnreadableNotice(unreadableTitles),
         Expanded(
           child: ListView.builder(
             controller: scrollController,

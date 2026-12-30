@@ -1299,6 +1299,16 @@
     "description": "Banner shown when library index is stale"
   },
 
+  "askLibraryUnreadable": "Could not read, not searchable: {titles}",
+  "@askLibraryUnreadable": {
+    "description": "Lists documents whose text could not be extracted",
+    "placeholders": {
+      "titles": {
+        "type": "String"
+      }
+    }
+  },
+
   "askLibraryStaleBannerError": "Library update failed. Answers may miss recent updates.",
   "@askLibraryStaleBannerError": {
     "description": "Banner shown when library update failed"

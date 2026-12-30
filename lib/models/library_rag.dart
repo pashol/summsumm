@@ -19,11 +19,15 @@ class LibraryIndexEstimate {
   final int totalTextBytes;
   final int estimatedChunks;
 
+  /// Documents whose text could not be extracted.
+  final List<String> unreadableTitles;
+
   const LibraryIndexEstimate({
     required this.meetingCount,
     required this.documentCount,
     required this.totalTextBytes,
     required this.estimatedChunks,
+    this.unreadableTitles = const [],
   });
 
   bool get hasEligibleContent => meetingCount + documentCount > 0;
@@ -53,11 +57,16 @@ class LibraryIndexInspection {
   final int indexedItems;
   final int staleItems;
 
+  /// Documents whose text could not be extracted. They do not make the index
+  /// stale, since updating it would not help.
+  final List<String> unreadableTitles;
+
   const LibraryIndexInspection({
     required this.status,
     this.eligibleItems = 0,
     this.indexedItems = 0,
     this.staleItems = 0,
+    this.unreadableTitles = const [],
   });
 
   bool get hasUsableIndex => indexedItems > 0;
@@ -182,6 +191,16 @@ class LibraryCitation {
       excerpt: json['excerpt'] as String?,
     );
   }
+}
+
+List<LibraryCitation> citationsFromMetadata(Map<String, dynamic>? metadata) {
+  final rawCitations = metadata?['citations'];
+  if (rawCitations is! List) return const [];
+
+  return rawCitations
+      .whereType<Map<String, dynamic>>()
+      .map(LibraryCitation.fromJson)
+      .toList();
 }
 
 class AskLibraryMessage {

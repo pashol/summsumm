@@ -402,6 +402,121 @@ void main() {
     final metadata = await store.load();
     expect(metadata.sources.single.ragSourceId, 10);
   });
+
+  group('syncLibrary robustness', () {
+    late FakeLibraryRagClient client;
+    late _MemoryMetadataStore store;
+    late Set<String> unreadablePaths;
+    late LibraryRagRepository repository;
+
+    setUp(() {
+      client = FakeLibraryRagClient();
+      store = _MemoryMetadataStore();
+      unreadablePaths = {};
+      repository = LibraryRagRepository(
+        ragService: LibraryRagService(client: client),
+        metadataStore: store,
+        documentTextExtractor: (path) async => unreadablePaths.contains(path)
+            ? throw Exception('corrupt')
+            : 'text of $path',
+      );
+    });
+
+    test('skips and reports unreadable documents', () async {
+      unreadablePaths.add('/tmp/bad.pdf');
+      final library = [
+        _document(id: 'bad'),
+        _meeting(id: 'a', transcript: 'alpha'),
+      ];
+
+      final metadata = await repository.syncLibrary(library);
+      final inspection = await repository.inspectIndex(library);
+      final estimate = await repository.estimate(library);
+
+      expect(metadata.sources.single.libraryItemId, 'a');
+      expect(inspection.status, LibraryIndexInspectionStatus.ready);
+      expect(inspection.unreadableTitles, ['Document bad']);
+      expect(estimate.meetingCount, 1);
+      expect(estimate.unreadableTitles, ['Document bad']);
+    });
+
+    test('keeps an indexed document that became unreadable', () async {
+      final library = [_document(id: 'doc')];
+      await repository.syncLibrary(library);
+      unreadablePaths.add('/tmp/doc.pdf');
+
+      final metadata = await repository.syncLibrary(library);
+
+      expect(metadata.sources.single.libraryItemId, 'doc');
+      expect(client.storedDocuments, hasLength(1));
+    });
+
+    test('keeps shared content searchable when one duplicate is deleted',
+        () async {
+      final b = _meeting(id: 'b', transcript: 'same');
+      await repository
+          .syncLibrary([_meeting(id: 'a', transcript: 'same'), b]);
+
+      final metadata = await repository.syncLibrary([b]);
+
+      final stored = client.storedDocuments.values.single;
+      expect(metadata.sources.single.ragSourceId, stored.sourceId);
+      // Citations are built from this metadata.
+      expect(stored.metadata, contains('"libraryItemId":"b"'));
+      expect(
+        (await repository.inspectIndex([b])).status,
+        LibraryIndexInspectionStatus.ready,
+      );
+    });
+
+    test('a new item with the old text of a changed item is not lost',
+        () async {
+      await repository.syncLibrary([_meeting(id: 'a', transcript: 'old')]);
+
+      final metadata = await repository.syncLibrary([
+        _meeting(id: 'c', transcript: 'old'),
+        _meeting(id: 'a', transcript: 'new'),
+      ]);
+
+      expect(
+        metadata.sources.map((s) => s.ragSourceId).toSet(),
+        client.storedDocuments.keys.toSet(),
+      );
+      expect(client.storedDocuments, hasLength(2));
+    });
+
+    test('detects and rebuilds incomplete and missing sources', () async {
+      final library = [
+        _meeting(id: 'a', transcript: 'alpha'),
+        _meeting(id: 'b', transcript: 'beta'),
+      ];
+      await repository.syncLibrary(library);
+      client.incompleteSourceIds.add(1);
+      client.storedDocuments.remove(2);
+
+      final before = await repository.inspectIndex(library);
+      await repository.syncLibrary(library);
+      final after = await repository.inspectIndex(library);
+
+      expect(before.status, LibraryIndexInspectionStatus.stale);
+      expect(before.staleItems, 2);
+      expect(after.status, LibraryIndexInspectionStatus.ready);
+      expect(client.storedDocuments.keys, [3, 4]);
+    });
+
+    test('resumes after an interrupted run and drops orphans', () async {
+      await client.addDocument('alpha', name: 'a', metadata: '{}');
+      await client.addDocument('deleted', name: 'x', metadata: '{}');
+      client.addedDocuments.clear();
+
+      final metadata = await repository
+          .syncLibrary([_meeting(id: 'a', transcript: 'alpha')]);
+
+      expect(client.addedDocuments, isEmpty);
+      expect(client.storedDocuments.keys, [1]);
+      expect(metadata.sources.single.ragSourceId, 1);
+    });
+  });
 }
 
 Meeting _meeting({

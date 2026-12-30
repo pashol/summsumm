@@ -458,6 +458,16 @@
     "description": "Banner shown when library index is stale"
   },
 
+  "askLibraryUnreadable": "Nicht lesbar und daher nicht durchsuchbar: {titles}",
+  "@askLibraryUnreadable": {
+    "description": "Lists documents whose text could not be extracted",
+    "placeholders": {
+      "titles": {
+        "type": "String"
+      }
+    }
+  },
+
   "askLibraryStaleBannerError": "Bibliotheksaktualisierung fehlgeschlagen. Antworten könnten aktuelle Änderungen vermissen.",
   "@askLibraryStaleBannerError": {
     "description": "Banner shown when library update failed"

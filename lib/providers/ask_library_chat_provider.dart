@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/chat_message.dart';
+import '../models/chat_session.dart';
 import '../models/library_rag.dart';
 import '../providers/library_rag_provider.dart';
 import '../providers/models_provider.dart';
@@ -42,17 +43,47 @@ class AskLibraryChatState {
 class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
   static const _maxPromptHistoryMessages = 6;
   static const _maxRetrievalHistoryMessages = 4;
+  static const _maxRetrievalHistoryChars = 150;
 
   final Ref _ref;
   StreamSubscription<String>? _streamSub;
   bool _mounted = true;
 
+  /// Bumped whenever the conversation is replaced, so a request still in
+  /// flight cannot write into a different chat.
+  int _conversation = 0;
+
+  bool _isCurrent(int conversation) =>
+      _mounted && conversation == _conversation;
+
   AskLibraryChatNotifier(this._ref) : super(const AskLibraryChatState());
 
-  Future<void> newChat() async {
+  void _replaceConversation(AskLibraryChatState next) {
+    _conversation++;
     _streamSub?.cancel();
     _streamSub = null;
-    state = const AskLibraryChatState();
+    state = next;
+  }
+
+  /// Opens a saved chat so follow-up questions continue its history.
+  void loadSession(ChatSession session) {
+    _replaceConversation(
+      AskLibraryChatState(
+        messages: [
+          for (final message in session.messages)
+            AskLibraryMessage(
+              role: message.role,
+              content: message.content,
+              citations: citationsFromMetadata(message.metadata),
+            ),
+        ],
+      ),
+    );
+    _ref.read(askLibrarySessionProvider.notifier).loadSession(session);
+  }
+
+  Future<void> newChat() async {
+    _replaceConversation(const AskLibraryChatState());
     await _ref.read(askLibrarySessionProvider.notifier).saveCurrentSession();
     _ref.read(askLibraryChatHistoryProvider.notifier).refresh();
     _ref.read(askLibrarySessionProvider.notifier).newSession();
@@ -62,6 +93,7 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
     final trimmed = question.trim();
     if (state.isStreaming || trimmed.isEmpty) return;
 
+    final conversation = _conversation;
     final userMessage = AskLibraryMessage(role: 'user', content: trimmed);
     const assistantMessage = AskLibraryMessage(role: 'assistant', content: '');
     state = state.copyWith(
@@ -81,6 +113,7 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
         _buildRetrievalQuery(previousMessages, trimmed),
         tokenBudget: useLocal ? 800 : 3000,
       );
+      if (!_isCurrent(conversation)) return;
       if (search.contextText.trim().isEmpty) {
         final updated = List<AskLibraryMessage>.from(state.messages);
         updated[updated.length - 1] = const AskLibraryMessage(
@@ -100,6 +133,7 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
       if (useLocal) {
         final localLlm = _ref.read(localLlmServiceProvider);
         final installed = await localLlm.isModelInstalled();
+        if (!_isCurrent(conversation)) return;
         if (!installed) {
           final updated = List<AskLibraryMessage>.from(state.messages)
             ..removeLast();
@@ -111,6 +145,7 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
           return;
         }
         await localLlm.ensureModelLoaded();
+        if (!_isCurrent(conversation)) return;
 
         // Small models (Gemma 3 1B) struggle with XML-wrapped context.
         // Strip XML tags and use a simple plain-text format.
@@ -133,6 +168,7 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
                 .read(settingsProvider.notifier)
                 .getApiKey(settings.provider) ??
             '';
+        if (!_isCurrent(conversation)) return;
         if (apiKey.isEmpty) {
           final updated = List<AskLibraryMessage>.from(state.messages)
             ..removeLast();
@@ -172,7 +208,7 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
       var accumulated = '';
       _streamSub = stream.listen(
         (delta) {
-          if (!_mounted) return;
+          if (!_isCurrent(conversation)) return;
           accumulated += delta;
           final updated = List<AskLibraryMessage>.from(state.messages);
           updated[updated.length - 1] = AskLibraryMessage(
@@ -182,17 +218,19 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
           );
           state = state.copyWith(messages: updated);
         },
-        onError: (Object e) => _handleError(e),
+        onError: (Object e) {
+          if (_isCurrent(conversation)) _handleError(e);
+        },
         onDone: () async {
-          if (!_mounted) return;
+          if (!_isCurrent(conversation)) return;
           await _persistSession();
-          if (!_mounted) return;
+          if (!_isCurrent(conversation)) return;
           state = state.copyWith(isStreaming: false);
         },
         cancelOnError: true,
       );
     } catch (e) {
-      if (!_mounted) return;
+      if (!_isCurrent(conversation)) return;
       _handleError(e);
     }
   }
@@ -288,24 +326,21 @@ class AskLibraryChatNotifier extends StateNotifier<AskLibraryChatState> {
         .toList();
   }
 
+  /// The embedding model cuts off long input at the end and keyword search
+  /// weighs every word, so the question comes first and history stays short.
   String _buildRetrievalQuery(
     List<AskLibraryMessage> messages,
     String question,
   ) {
-    final recentMessages = messages.length <= _maxRetrievalHistoryMessages
-        ? messages
-        : messages.sublist(messages.length - _maxRetrievalHistoryMessages);
-    if (recentMessages.isEmpty) return question;
-
-    final buffer = StringBuffer('Recent conversation:\n');
-    for (final message in recentMessages) {
-      final speaker = message.role == 'assistant' ? 'Assistant' : 'User';
-      buffer.writeln('$speaker: ${message.content}');
-    }
-    buffer
-      ..writeln()
-      ..write('Current question: $question');
-    return buffer.toString();
+    final recentMessages =
+        messages.reversed.take(_maxRetrievalHistoryMessages);
+    return [
+      question,
+      for (final message in recentMessages)
+        message.content.length <= _maxRetrievalHistoryChars
+            ? message.content
+            : message.content.substring(0, _maxRetrievalHistoryChars),
+    ].join('\n');
   }
 
   /// Strip XML tags from context text for small local models (Gemma 3 1B).

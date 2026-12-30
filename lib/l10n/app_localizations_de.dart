@@ -839,6 +839,11 @@ class AppLocalizationsDe extends AppLocalizations {
       'Bibliothek geändert. Antworten könnten aktuelle Änderungen vermissen.';
 
   @override
+  String askLibraryUnreadable(String titles) {
+    return 'Nicht lesbar und daher nicht durchsuchbar: $titles';
+  }
+
+  @override
   String get askLibraryStaleBannerError =>
       'Bibliotheksaktualisierung fehlgeschlagen. Antworten könnten aktuelle Änderungen vermissen.';
 

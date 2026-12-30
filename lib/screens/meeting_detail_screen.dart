@@ -1308,7 +1308,7 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
     if (text.isEmpty) return;
     _chatInputController.clear();
     if (meeting.type == MeetingType.document) {
-      notifier.sendDocumentMessage(text, audioPath: meeting.audioPath);
+      notifier.sendDocumentMessage(text, document: meeting);
     } else {
       notifier.sendMessage(
         text,

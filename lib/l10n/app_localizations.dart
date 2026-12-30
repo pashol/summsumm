@@ -1616,6 +1616,12 @@ abstract class AppLocalizations {
   /// **'Library changed. Answers may miss recent updates.'**
   String get askLibraryStaleBanner;
 
+  /// Lists documents whose text could not be extracted
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read, not searchable: {titles}'**
+  String askLibraryUnreadable(String titles);
+
   /// Banner shown when library update failed
   ///
   /// In en, this message translates to:

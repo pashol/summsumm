@@ -832,6 +832,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Library changed. Answers may miss recent updates.';
 
   @override
+  String askLibraryUnreadable(String titles) {
+    return 'Could not read, not searchable: $titles';
+  }
+
+  @override
   String get askLibraryStaleBannerError =>
       'Library update failed. Answers may miss recent updates.';
 
