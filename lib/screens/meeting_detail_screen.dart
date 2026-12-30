@@ -69,6 +69,10 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
         meeting.audioPath.toLowerCase().endsWith('.pdf');
   }
 
+  bool _showsPdfViewer(Meeting meeting) =>
+      _isPdfDocument(meeting) &&
+      !ref.watch(settingsProvider).showExtractedPdfTextOnly;
+
   @override
   void initState() {
     super.initState();
@@ -896,8 +900,11 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
     MeetingNotifier provider,
     AppLocalizations l10n,
   ) {
+    // The PDF itself needs no extracted text, which may still be missing right
+    // after the import or for scans.
     if (meeting.type == MeetingType.document &&
-        (meeting.transcript?.trim().isNotEmpty ?? false)) {
+        (_showsPdfViewer(meeting) ||
+            (meeting.transcript?.trim().isNotEmpty ?? false))) {
       return _buildDocumentContentTab(meeting, provider, l10n);
     }
 
@@ -1071,10 +1078,6 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
     MeetingNotifier provider,
     AppLocalizations l10n,
   ) {
-    final settings = ref.watch(settingsProvider);
-    final showPdfViewer =
-        _isPdfDocument(meeting) && !settings.showExtractedPdfTextOnly;
-
     return Column(
       children: [
         MaterialBanner(
@@ -1085,7 +1088,7 @@ class _MeetingDetailScreenState extends ConsumerState<MeetingDetailScreen>
           ).colorScheme.surfaceContainerHighest,
         ),
         Expanded(
-          child: showPdfViewer
+          child: _showsPdfViewer(meeting)
               ? _buildPdfContentPane(meeting, l10n)
               : _buildExtractedDocumentTextPane(meeting, provider, l10n),
         ),

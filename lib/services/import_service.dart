@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mobile_rag_engine/mobile_rag_engine.dart' as rag;
 import 'package:path/path.dart' as p;
@@ -144,12 +145,16 @@ class ImportService {
       final documentText = _normalizeDocumentText(
         await _documentTextExtractor(meeting.audioPath),
       );
-      if (documentText.trim().isEmpty) return;
+      if (documentText.trim().isEmpty) {
+        debugPrint('No text found in document ${meeting.id}');
+        return;
+      }
 
       final updated = meeting.copyWith(rawTranscript: documentText);
       await _repository.save(updated);
       await _onDocumentUpdated?.call(updated);
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Text extraction failed for ${meeting.id}: $e');
       // Keep the imported PDF in the library even if local text extraction fails.
     }
   }

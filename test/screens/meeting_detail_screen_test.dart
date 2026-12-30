@@ -153,7 +153,7 @@ final _documentWithContent = Meeting(
   rawTranscript: 'Extracted document text.',
 );
 
-Future<Meeting> _documentWithPdfFile(WidgetTester tester) async {
+Future<String> _writePdfFile() async {
   final dir = await Directory.systemTemp.createTemp('meeting-detail-test-');
   final file = File(p.join(dir.path, 'report.pdf'));
   final document = PdfDocument();
@@ -163,15 +163,24 @@ Future<Meeting> _documentWithPdfFile(WidgetTester tester) async {
   } finally {
     document.dispose();
   }
+  return file.path;
+}
+
+Future<Meeting> _documentWithPdfFile(
+  WidgetTester tester, {
+  String? rawTranscript = 'Extracted document text.',
+}) async {
+  // Real file access never completes in the fake async zone of testWidgets.
+  final path = (await tester.runAsync(_writePdfFile))!;
   return Meeting(
     id: 'document-1',
     createdAt: DateTime.utc(2026, 4, 21, 10),
     durationSec: 0,
-    audioPath: file.path,
+    audioPath: path,
     title: 'Report',
     status: MeetingStatus.recorded,
     type: MeetingType.document,
-    rawTranscript: 'Extracted document text.',
+    rawTranscript: rawTranscript,
   );
 }
 
@@ -448,7 +457,38 @@ void main() {
     expect(find.text('Extracted document text.'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    // Let the viewer's own timers run out.
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('PDF content tab shows the PDF without extracted text', (tester) async {
+    final document = await _documentWithPdfFile(tester, rawTranscript: null);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          meetingLibraryProvider.overrideWith(
+            () => _LoadedCustomDocument(document),
+          ),
+          archivedMeetingsProvider.overrideWith(_NoArchivedMeetings.new),
+          settingsProvider.overrideWith(() => _PdfViewerSettings()),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: MeetingDetailScreen(meetingId: 'document-1', initialTabIndex: 1),
+        ),
+      ),
+    );
+
     await tester.pump();
+    await tester.pump();
+
+    expect(find.byType(SfPdfViewer), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Let the viewer's own timers run out.
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('PDF content tab can show extracted text only', (tester) async {
