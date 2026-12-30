@@ -14,7 +14,7 @@ class MeetingLibraryNotifier extends AsyncNotifier<List<Meeting>> {
   Future<List<Meeting>> build() async {
     debugPrint('MeetingLibraryNotifier.build() called');
     try {
-      final all = await _loadRecoveredMeetings();
+      final all = await _loadRecoveredMeetings(appRestarted: true);
       debugPrint(
         'MeetingLibraryNotifier.build() returning ${all.length} meetings',
       );
@@ -33,12 +33,15 @@ class MeetingLibraryNotifier extends AsyncNotifier<List<Meeting>> {
     });
   }
 
-  Future<List<Meeting>> _loadRecoveredMeetings() async {
+  Future<List<Meeting>> _loadRecoveredMeetings({
+    bool appRestarted = false,
+  }) async {
     final repository = MeetingRepository();
     final all = await repository.loadAll();
     final recovered = <Meeting>[];
     for (final meeting in all) {
-      final next = recoverStaleTranscription(meeting);
+      final next =
+          recoverStaleTranscription(meeting, appRestarted: appRestarted);
       if (!identical(next, meeting)) {
         await repository.save(next);
       }

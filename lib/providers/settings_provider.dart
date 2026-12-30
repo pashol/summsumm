@@ -122,6 +122,12 @@ class Settings extends _$Settings {
     await _persist(next);
   }
 
+  Future<void> setTinyAsrLanguage(String code) async {
+    final next = state.copyWith(tinyAsrLanguage: code);
+    state = next;
+    await _persist(next);
+  }
+
   Future<void> setEnableRealTimeTranscription(bool enabled) async {
     final next = state.copyWith(enableRealTimeTranscription: enabled);
     state = next;

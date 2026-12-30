@@ -252,13 +252,15 @@ class _MeetingTile extends ConsumerWidget {
         trailing: _ActionButton(meeting: meeting, notifier: notifier),
         onTap: () async {
           HapticFeedback.lightImpact();
+          // This tile can be disposed while the details are open.
+          final library = ref.read(meetingLibraryProvider.notifier);
           await Navigator.push<void>(
             context,
             SpringPageRoute(
               builder: (_) => MeetingDetailScreen(meetingId: meeting.id),
             ),
           );
-          ref.read(meetingLibraryProvider.notifier).refresh();
+          library.refresh();
         },
       ),
     );

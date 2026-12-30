@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:summsumm/models/transcription_config.dart';
+import 'package:summsumm/services/live_transcriber.dart';
 import 'package:summsumm/services/model_download_manager.dart';
 import 'package:summsumm/services/streaming_asr_engine.dart';
 import 'package:summsumm/services/streaming_model_config.dart';
 
-class RealTimeTranscriptionService {
+class RealTimeTranscriptionService implements LiveTranscriber {
   final ModelDownloadManager _downloadManager;
   final StreamingAsrEngine _asrEngine;
   final _segmentController = StreamController<TranscriptSegment>.broadcast();
@@ -23,8 +24,10 @@ class RealTimeTranscriptionService {
   })  : _downloadManager = downloadManager ?? ModelDownloadManager(),
         _asrEngine = asrEngine ?? StreamingAsrEngine();
 
+  @override
   Stream<TranscriptSegment> get transcriptStream => _segmentController.stream;
 
+  @override
   Future<void> start({required String language}) async {
     if (_isRunning) return;
 
@@ -58,6 +61,7 @@ class RealTimeTranscriptionService {
     _chunkStartTime = 0.0;
   }
 
+  @override
   void onAudioData(Uint8List pcm16Data) {
     if (!_isRunning) return;
     _buffer.add(pcm16Data);
@@ -106,6 +110,7 @@ class RealTimeTranscriptionService {
     }
   }
 
+  @override
   Future<String> stop() async {
     if (!_isRunning) return _fullTranscript;
 

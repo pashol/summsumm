@@ -103,5 +103,8 @@ AGENTS.md
 skills-lock.json
 opencode.json.worktrees
 
+# TinyASR engine sources and build output
+.tinyasr/
+
 # Embedding model, see scripts/fetch_rag_model.sh
 assets/rag/

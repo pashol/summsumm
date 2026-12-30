@@ -40,6 +40,21 @@ tasks.matching { it.name.startsWith("merge") && it.name.endsWith("NativeLibs") }
     dependsOn(stageSherpaOnnxRuntimeJniLibs)
 }
 
+val tinyAsrJniLibsDir = layout.buildDirectory.dir("generated/tinyAsrJniLibs")
+
+// Needs Rust with the aarch64-linux-android target.
+val buildTinyAsr by tasks.registering(Exec::class) {
+    commandLine(
+        "bash",
+        rootProject.file("../scripts/build_tinyasr.sh").path,
+        tinyAsrJniLibsDir.get().asFile.path,
+    )
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(buildTinyAsr)
+}
+
 android {
     namespace = "app.summsumm"
     compileSdk = 36
@@ -77,6 +92,7 @@ android {
     sourceSets {
         getByName("main") {
             jniLibs.srcDir(sherpaOnnxRuntimeJniLibsDir)
+            jniLibs.srcDir(tinyAsrJniLibsDir)
         }
     }
 
@@ -117,5 +133,5 @@ dependencies {
 }
 
 tasks.named("preBuild") {
-    dependsOn(stageSherpaOnnxRuntimeJniLibs)
+    dependsOn(stageSherpaOnnxRuntimeJniLibs, buildTinyAsr)
 }
