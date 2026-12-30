@@ -102,3 +102,6 @@ AGENTS.md
 # Tool config
 skills-lock.json
 opencode.json.worktrees
+
+# Signing passwords
+key.properties
